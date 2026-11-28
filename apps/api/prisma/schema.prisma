@@ -31,6 +31,7 @@ model User {
   receivedInvitations Invitation[]        @relation("InvitationInvitee")
   sentInvitations     Invitation[]        @relation("InvitationInviter")
   clientAppointments  Appointment[]       @relation("AppointmentClient")
+  recordedPayments    Payment[]           @relation("PaymentRecorder")
 
   @@map("users")
 }
@@ -282,9 +283,69 @@ model Appointment {
   status          AppointmentStatus
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  payments        Payment[]
 
+  @@unique([id, barbershopId])
   @@index([barberUserId, startsAt])
   @@index([barbershopId, startsAt])
   @@index([clientUserId, startsAt])
   @@map("appointments")
+}
+
+// ─── Pagamentos (spec 003, R14, R16, R17; ADR-0007, ADR-0013, ADR-0017) ─────
+
+/// Quem processou o pagamento: `manual` = registrado no local por barbeiro ou gerente (R14);
+/// `stripe` = Checkout online (#49). Nome neutro na coluna; o valor identifica o adapter (ADR-0017).
+enum PaymentProvider {
+  manual
+  stripe
+
+  @@map("payment_provider")
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  expired
+  refunded
+
+  @@map("payment_status")
+}
+
+/// Forma do pagamento no local (R14): dinheiro, cartão ou Pix na barbearia.
+enum OnSitePaymentMethod {
+  cash
+  card
+  pix
+
+  @@map("on_site_payment_method")
+}
+
+/// Pagamento de um agendamento (CONTEXT.md): todo pagamento é registrado, inclusive em dinheiro.
+/// Valor (preço congelado) e gorjeta separados (ADR-0023). Pago no local nasce `paid` com a forma
+/// usada; o online (#49) usa os campos do provedor.
+model Payment {
+  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId      String               @map("barbershop_id") @db.Uuid
+  appointmentId     String               @map("appointment_id") @db.Uuid
+  appointment       Appointment          @relation(fields: [appointmentId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  provider          PaymentProvider
+  providerSessionId String?              @map("provider_session_id")
+  providerPaymentId String?              @map("provider_payment_id")
+  onSiteMethod      OnSitePaymentMethod? @map("on_site_method")
+  amountCents       Int                  @map("amount_cents")
+  tipCents          Int                  @default(0) @map("tip_cents")
+  currency          String               @default("brl") @db.Char(3)
+  status            PaymentStatus
+  paidAt            DateTime?            @map("paid_at") @db.Timestamptz
+  /// Quem registrou o pagamento no local (barbeiro do agendamento ou gerente).
+  recordedByUserId  String?              @map("recorded_by_user_id") @db.Uuid
+  recordedBy        User?                @relation("PaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([appointmentId])
+  @@index([barbershopId, createdAt])
+  @@map("payments")
 }
