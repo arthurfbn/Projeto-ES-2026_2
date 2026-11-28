@@ -10,6 +10,18 @@ const isOverlapViolation = (error: unknown) => {
   return text.includes('appointments_no_overlap') || text.includes('23P01')
 }
 
+/**
+ * Duas gravações sobrepostas ao mesmo tempo: com EXCLUDE, o Postgres pode abortar uma delas por
+ * deadlock (40P01; P2034 no Prisma) em vez de acusar a sobreposição. Tentar de novo resolve: a
+ * nova tentativa já vê a outra gravação e cai na constraint.
+ */
+const isWriteConflict = (error: unknown) => {
+  const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error)
+  return text.includes('P2034') || text.includes('40P01') || text.includes('deadlock')
+}
+
+const CREATE_ATTEMPTS = 2
+
 const recordFields = {
   id: true,
   barbershopId: true,
@@ -82,12 +94,19 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
     },
 
     async create(appointment) {
-      try {
-        const { id } = await db.appointment.create({ data: appointment, select: { id: true } })
-        return ok({ ...appointment, id })
-      } catch (error) {
-        if (isOverlapViolation(error)) return fail('SLOT_NOT_AVAILABLE')
-        throw error
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const { id } = await db.appointment.create({ data: appointment, select: { id: true } })
+          return ok({ ...appointment, id })
+        } catch (error) {
+          if (isOverlapViolation(error)) return fail('SLOT_NOT_AVAILABLE')
+          // Deadlock só acontece com outra gravação concorrente no mesmo horário: na última tentativa, o horário é do outro.
+          if (isWriteConflict(error)) {
+            if (attempt < CREATE_ATTEMPTS) continue
+            return fail('SLOT_NOT_AVAILABLE')
+          }
+          throw error
+        }
       }
     },
   }
