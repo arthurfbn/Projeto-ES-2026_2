@@ -10,7 +10,22 @@ const isOverlapViolation = (error: unknown) => {
   return text.includes('appointments_no_overlap') || text.includes('23P01')
 }
 
-/** Agendamentos (R5, R8, R9–R11): leitura para os horários livres e criação. */
+const recordFields = {
+  id: true,
+  barbershopId: true,
+  clientUserId: true,
+  barberUserId: true,
+  membershipId: true,
+  serviceId: true,
+  startsAt: true,
+  endsAt: true,
+  priceCents: true,
+  durationMinutes: true,
+  paymentMethod: true,
+  status: true,
+} as const
+
+/** Agendamentos (R4, R5, R8–R12, R15): horários livres, criação e Agenda. */
 export function createPrismaAppointmentRepository(db: Db): AppointmentReader & AppointmentRepository {
   return {
     async busyByBarber({ userIds, from, to }) {
@@ -37,6 +52,33 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
         _count: { _all: true },
       })
       return new Map(rows.map((row) => [row.membershipId, row._count._all]))
+    },
+
+    async listForUser({ userId, from }) {
+      return db.appointment.findMany({
+        where: { startsAt: { gte: from }, OR: [{ clientUserId: userId }, { barberUserId: userId }] },
+        select: recordFields,
+        orderBy: { startsAt: 'asc' },
+      })
+    },
+
+    async listForBarbershop({ barbershopId, from, to }) {
+      return db.appointment.findMany({
+        where: { barbershopId, startsAt: { gte: from, lt: to } },
+        select: recordFields,
+        orderBy: { startsAt: 'asc' },
+      })
+    },
+
+    async recentBarbershopIds({ clientUserId, limit }) {
+      const rows = await db.appointment.groupBy({
+        by: ['barbershopId'],
+        where: { clientUserId },
+        _max: { createdAt: true },
+        orderBy: { _max: { createdAt: 'desc' } },
+        take: limit,
+      })
+      return rows.map((row) => row.barbershopId)
     },
 
     async create(appointment) {
