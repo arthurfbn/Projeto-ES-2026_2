@@ -1,6 +1,7 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
-import { fetchBarbershopSchedule, fetchMyAppointments, fetchRecentBarbershops } from './api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import type { CompleteAppointmentRequest } from '@shavey/contracts'
+import { changeAttendance, fetchBarbershopSchedule, fetchMyAppointments, fetchRecentBarbershops } from './api'
 
 /** Chave raiz da Agenda: agendar (ou mudar status) invalida tudo que começa com ela. */
 export const scheduleQueryKey = ['schedule'] as const
@@ -25,5 +26,15 @@ export function useBarbershopSchedule(barbershopId: MaybeRefOrGetter<string>, da
   return useQuery({
     queryKey: computed(() => [...scheduleQueryKey, 'barbershop', toValue(barbershopId), toValue(date)] as const),
     queryFn: ({ signal }) => fetchBarbershopSchedule(toValue(barbershopId), toValue(date), signal),
+  })
+}
+
+/** R13, R14: muda o estado do agendamento; a Agenda e a agenda da barbearia recarregam. */
+export function useAttendance(appointmentId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { action: 'start' | 'no-show' | 'complete'; body?: CompleteAppointmentRequest }) =>
+      changeAttendance(toValue(appointmentId), input.action, input.body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
   })
 }
