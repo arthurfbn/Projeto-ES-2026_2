@@ -1,6 +1,7 @@
 import type { Clock } from '../../../shared/clock'
 import type { Result } from '../../../shared/result'
-import type { AppointmentPlan } from '../core/booking'
+import type { OnSitePayment } from '../core/attendance'
+import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
 import type { AvailabilityWindow, BusyInterval } from '../core/slots'
 
 /** Barbeiro que realiza o serviço na barbearia, com preço e duração que valem para ele. */
@@ -59,6 +60,19 @@ export interface AppointmentRepository {
   listForBarbershop(input: { barbershopId: string; from: Date; to: Date }): Promise<AppointmentRecord[]>
   /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
   recentBarbershopIds(input: { clientUserId: string; limit: number }): Promise<string[]>
+  /** R13: o agendamento pelo id, de qualquer barbearia (quem chama confere barbeiro ou gerente). */
+  findById(appointmentId: string): Promise<AppointmentRecord | null>
+  /** Muda o status só se ainda estiver em `from` (duas ações ao mesmo tempo: só uma vale). */
+  transition(input: { appointmentId: string; from: AppointmentStatus; to: AppointmentStatus }): Promise<boolean>
+  /**
+   * R14: conclui (só se ainda em atendimento) e, se veio, grava o pagamento no local como pago,
+   * numa transação. Devolve false sem gravar nada se o status mudou no meio do caminho.
+   */
+  complete(input: {
+    appointmentId: string
+    barbershopId: string
+    payment: (OnSitePayment & { recordedByUserId: string; paidAt: Date }) | null
+  }): Promise<boolean>
 }
 
 /** Do módulo identidade: nome de cada barbeiro. */

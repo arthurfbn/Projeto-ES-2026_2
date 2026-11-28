@@ -4,10 +4,11 @@ import type { Db } from '../../shared/db/prisma'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
 import type { AgendaPorts, BarberNames, BookingCatalog } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
+import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
-/** API pública do módulo agenda (horários livres, agendamentos e Agenda). */
+/** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
 export type { BookingCatalog, ServiceOffer } from './app/ports'
 
 export type AgendaModuleOptions = {
@@ -34,6 +35,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerSlotRoutes(app, ports, options.requireUser)
       registerAppointmentRoutes(app, ports, options.requireUser)
       registerScheduleRoutes(app, ports, options.requireUser)
+      registerAttendanceRoutes(app, ports, options.requireUser)
     },
   }
 }
