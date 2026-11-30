@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { useNotices } from '@/features/avisos/queries'
 import { useLogout, useMe } from '@/features/conta/queries'
 import AppHeader from './AppHeader.vue'
 import BrandMark from './BrandMark.vue'
@@ -17,8 +19,13 @@ const router = useRouter()
 const links = [
   { to: { name: 'home' }, label: 'Início', icon: 'home' },
   { to: { name: 'schedule' }, label: 'Agenda', icon: 'schedule' },
-  { to: { name: 'create-barbershop' }, label: 'Criar barbearia', icon: 'create' },
+  { to: { name: 'notices' }, label: 'Avisos', icon: 'notices' },
+  { to: { name: 'create-barbershop' }, label: 'Criar barbearia', short: 'Criar', icon: 'create' },
 ] as const
+
+/** Spec 004, R5: contador de avisos não lidos ao lado de "Avisos". */
+const { data: notices } = useNotices(() => Boolean(me.value))
+const unread = computed(() => notices.value?.unreadCount ?? 0)
 
 async function signOut() {
   await logout.mutateAsync()
@@ -50,6 +57,11 @@ const activeClass = 'bg-accent text-accent-foreground'
         >
           <NavIcon :name="link.icon" />
           {{ link.label }}
+          <span
+            v-if="link.icon === 'notices' && unread > 0"
+            class="ml-auto rounded-full bg-destructive px-2 text-xs font-bold text-destructive-foreground"
+            data-testid="unread-notices"
+          >{{ unread }}<span class="sr-only"> não lidos</span></span>
         </RouterLink>
         <button
           type="button"
@@ -78,7 +90,7 @@ const activeClass = 'bg-accent text-accent-foreground'
 
     <nav
       aria-label="Principal"
-      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <RouterLink
         v-for="link in links"
@@ -87,8 +99,14 @@ const activeClass = 'bg-accent text-accent-foreground'
         class="flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         exact-active-class="text-foreground [&>svg]:text-accent"
       >
-        <NavIcon :name="link.icon" />
-        {{ link.label }}
+        <span class="relative">
+          <NavIcon :name="link.icon" />
+          <span
+            v-if="link.icon === 'notices' && unread > 0"
+            class="absolute -right-2 -top-1 rounded-full bg-destructive px-1.5 text-[0.6875rem] font-bold leading-4 text-destructive-foreground"
+          >{{ unread }}<span class="sr-only"> não lidos</span></span>
+        </span>
+        {{ 'short' in link ? link.short : link.label }}
       </RouterLink>
       <button
         type="button"

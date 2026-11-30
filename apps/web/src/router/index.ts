@@ -54,6 +54,12 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        path: '/avisos',
+        name: 'notices',
+        component: () => import('@/features/avisos/pages/NoticesPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: '/vinculos/:membershipId',
         name: 'membership',
         component: () => import('@/features/barbearias/pages/MembershipPage.vue'),

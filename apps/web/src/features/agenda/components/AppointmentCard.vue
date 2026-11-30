@@ -4,6 +4,7 @@ import { formatTime } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { statusLabel } from '../labels'
 import AttendanceActions from './AttendanceActions.vue'
+import CancelAction from './CancelAction.vue'
 
 /**
  * Um agendamento na Agenda (R12) ou na agenda da barbearia (R15). Com `role`, mostra se a pessoa
@@ -86,6 +87,10 @@ defineProps<{
     </p>
     <AttendanceActions
       v-if="actionable"
+      :appointment="appointment"
+    />
+    <CancelAction
+      v-if="actionable || role === 'client'"
       :appointment="appointment"
     />
   </article>

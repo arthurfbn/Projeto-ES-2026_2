@@ -1,7 +1,14 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { CompleteAppointmentRequest } from '@shavey/contracts'
-import { changeAttendance, fetchBarbershopSchedule, fetchMyAppointments, fetchRecentBarbershops } from './api'
+import {
+  cancelAppointment,
+  changeAttendance,
+  fetchBarbershopSchedule,
+  fetchCancellationPreview,
+  fetchMyAppointments,
+  fetchRecentBarbershops,
+} from './api'
 
 /** Chave raiz da Agenda: agendar (ou mudar status) invalida tudo que começa com ela. */
 export const scheduleQueryKey = ['schedule'] as const
@@ -36,5 +43,29 @@ export function useAttendance(appointmentId: MaybeRefOrGetter<string>) {
     mutationFn: (input: { action: 'start' | 'no-show' | 'complete'; body?: CompleteAppointmentRequest }) =>
       changeAttendance(toValue(appointmentId), input.action, input.body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+  })
+}
+
+/** Spec 004, R4: prévia do cancelamento, só quando a pessoa abre a confirmação. */
+export function useCancellationPreview(appointmentId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery({
+    queryKey: computed(() => ['cancellation-preview', toValue(appointmentId)] as const),
+    queryFn: ({ signal }) => fetchCancellationPreview(toValue(appointmentId), signal),
+    enabled: computed(() => toValue(enabled)),
+    staleTime: 0,
+  })
+}
+
+/** Spec 004, R1: cancelar atualiza a Agenda, a agenda da barbearia e os horários livres. */
+export function useCancelAppointment(appointmentId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => cancelAppointment(toValue(appointmentId)),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
   })
 }
