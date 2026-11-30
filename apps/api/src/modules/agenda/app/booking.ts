@@ -35,6 +35,7 @@ export async function bookAppointment(
     clientUserId: input.clientUserId,
     barberUserId: barber.userId,
     serviceId: input.serviceId,
+    bookedAt: ports.clock.now(),
   })
   if (!created.ok) return created
   return ok({ ...created.value, barberName: barber.name })

@@ -11,7 +11,7 @@ export type LabeledAppointment = AppointmentRecord & {
   clientName: string
 }
 
-async function withLabels(ports: AgendaPorts, appointments: AppointmentRecord[]): Promise<LabeledAppointment[]> {
+export async function withLabels(ports: AgendaPorts, appointments: AppointmentRecord[]): Promise<LabeledAppointment[]> {
   const unique = (values: string[]) => [...new Set(values)]
   const [labels, names] = await Promise.all([
     ports.catalog.labels({

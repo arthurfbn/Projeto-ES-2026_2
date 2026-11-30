@@ -8,20 +8,21 @@ import {
   serviceResponseSchema,
 } from '@shavey/contracts'
 import { buildApp } from '../../../app'
-import { fixedClock } from '../../../shared/clock'
+import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
+import { createNoticePublisher } from '../../avisos'
 import { createAgendaModule } from '../index'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL é obrigatória nos testes de integração')
 const db = createDb(databaseUrl)
 // Domingo 29/11 à noite; 30/11 é segunda.
-const clock = fixedClock('2026-11-29T20:00:00-03:00')
+const sundayNight = fixedClock('2026-11-29T20:00:00-03:00')
 const at = (time: string) => `2026-11-30T${time}:00-03:00`
 
-async function makeApp() {
+async function makeApp(clock: Clock = sundayNight) {
   const identity = createIdentityModule({
     db,
     clock,
@@ -36,7 +37,7 @@ async function makeApp() {
     modules: [
       identity,
       createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
-      createAgendaModule({ db, clock, requireUser: identity.requireUser, catalog: createBookingCatalog(db), users }),
+      createAgendaModule({ db, clock, requireUser: identity.requireUser, catalog: createBookingCatalog(db), users, notices: createNoticePublisher(db) }),
     ],
   })
 }
@@ -126,7 +127,7 @@ const mine = async (app: App, token: string, query = '') =>
   myAppointmentsResponseSchema.parse((await call(app, token, 'GET', `/me/appointments${query}`)).json()).appointments
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -166,7 +167,8 @@ describe('Agenda (R4, R12, R15)', () => {
   it('Recentes: barbearias onde o cliente agendou, da mais recente para a mais antiga', async () => {
     const app = await makeApp()
     const { bia, capital } = await scenario(app)
-    await book(app, bia, capital, '11:00')
+    // Agendado um minuto depois: as Recentes ordenam pelo "agendado em", que vem do relógio da aplicação.
+    await book(await makeApp(fixedClock('2026-11-29T20:01:00-03:00')), bia, capital, '11:00')
 
     const recent = recentBarbershopsResponseSchema.parse((await call(app, bia, 'GET', '/me/recent-barbershops')).json())
 

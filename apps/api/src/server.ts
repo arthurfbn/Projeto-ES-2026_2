@@ -1,5 +1,6 @@
 import { buildApp } from './app'
 import { createAgendaModule } from './modules/agenda'
+import { createNoticePublisher, createNoticesModule } from './modules/avisos'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from './modules/barbearias'
 import { createIdentityModule, createUserDirectory } from './modules/identidade'
 import { systemClock } from './shared/clock'
@@ -59,7 +60,9 @@ const app = await buildApp({
       requireUser: identity.requireUser,
       catalog: createBookingCatalog(db),
       users,
+      notices: createNoticePublisher(db),
     }),
+    createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
 })
 
