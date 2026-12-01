@@ -171,6 +171,7 @@ A página inicial mostra o **status do sistema**: se aparecer "Máquina ligada: 
 | `pnpm typecheck` | TypeScript em todos os pacotes |
 | `pnpm test` | testes de unidade (sem banco) |
 | `pnpm test:int` | testes de integração; precisam de `DATABASE_URL` de um banco descartável |
+| `pnpm e2e` | jornadas E2E no navegador (Playwright): agendar, atender e cancelar. **Apaga o banco local** e recria a seed da demo; sobe `pnpm dev` se não estiver rodando. Na primeira vez: `pnpm --filter @shavey/web exec playwright install chromium` |
 | `pnpm build` | build de produção da web e da API |
 | `pnpm db:migrate` | cria/aplica migrations no banco local |
 | `stripe listen --forward-to localhost:3333/webhooks/payments/stripe` | webhooks do Stripe em desenvolvimento (a partir da semana 2) |

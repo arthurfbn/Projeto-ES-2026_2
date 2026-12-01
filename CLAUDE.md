@@ -73,6 +73,7 @@ apps/api/src/
 - `pnpm dev` — web (5173) + api (3333); a web repassa `/api/*` para a API
 - `pnpm lint && pnpm typecheck && pnpm test` — checagem antes do PR
 - `pnpm test:int` — integração (precisa de `DATABASE_URL`)
+- `pnpm e2e` — Playwright nas jornadas principais (apaga o banco local e recria a seed)
 - `pnpm db:migrate` — migrations locais (seed e e2e entram com as fatias que os usam)
 - `stripe listen --forward-to localhost:3333/webhooks/payments/stripe`
 
