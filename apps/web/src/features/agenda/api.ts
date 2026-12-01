@@ -1,5 +1,7 @@
 import {
   attendanceResponseSchema,
+  rescheduleResponseSchema,
+  type RescheduleResponse,
   closureListResponseSchema,
   createClosureResponseSchema,
   type Closure,
@@ -72,4 +74,19 @@ export function createClosure(input: CreateClosureRequest): Promise<CreateClosur
 
 export function removeClosure(closureId: string): Promise<void> {
   return apiDelete(`/me/schedule-closures/${encodeURIComponent(closureId)}`)
+}
+
+/** Spec 004, R14: o cliente remarca; R15: o barbeiro propõe. */
+export function changeSchedule(
+  appointmentId: string,
+  mode: 'reschedule' | 'reschedule-proposal',
+  startsAt: string,
+): Promise<RescheduleResponse> {
+  return apiPost(`/appointments/${encodeURIComponent(appointmentId)}/${mode}`, { startsAt }, rescheduleResponseSchema)
+}
+
+/** Spec 004, R15: o cliente aceita ou recusa a proposta do barbeiro. */
+export function answerProposal(appointmentId: string, accept: boolean): Promise<RescheduleResponse> {
+  const path = `/appointments/${encodeURIComponent(appointmentId)}/reschedule-proposal/${accept ? 'accept' : 'decline'}`
+  return apiPost(path, {}, rescheduleResponseSchema)
 }

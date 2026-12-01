@@ -5,6 +5,8 @@ import { formatCents } from '@/lib/money'
 import { statusLabel } from '../labels'
 import AttendanceActions from './AttendanceActions.vue'
 import CancelAction from './CancelAction.vue'
+import ProposalNotice from './ProposalNotice.vue'
+import RescheduleAction from './RescheduleAction.vue'
 
 /**
  * Um agendamento na Agenda (R12) ou na agenda da barbearia (R15). Com `role`, mostra se a pessoa
@@ -85,9 +87,18 @@ defineProps<{
         {{ formatCents(appointment.priceCents) }} · {{ appointment.paymentMethod === 'on_site' ? 'no local' : 'online' }}
       </span>
     </p>
+    <ProposalNotice
+      :appointment="appointment"
+      :role="role"
+    />
     <AttendanceActions
       v-if="actionable"
       :appointment="appointment"
+    />
+    <RescheduleAction
+      v-if="role === 'client' || (role === 'barber' && !appointment.proposal)"
+      :appointment="appointment"
+      :mode="role === 'client' ? 'client' : 'proposal'"
     />
     <CancelAction
       v-if="actionable || role === 'client'"

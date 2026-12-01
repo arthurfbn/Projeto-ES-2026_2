@@ -30,6 +30,7 @@ const mine = (role: 'client' | 'barber'): MyAppointment => ({
   endsAt: '2026-12-07T13:30:00.000Z',
   priceCents: 5000,
   durationMinutes: 30,
+  proposal: null,
   paymentMethod: 'on_site',
   status: 'confirmed',
 })
