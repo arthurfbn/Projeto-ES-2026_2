@@ -9,10 +9,11 @@ import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerCancellationRoutes } from './http/cancellation-routes'
 import { registerClosureRoutes } from './http/closure-routes'
+import { registerRescheduleRoutes } from './http/reschedule-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
-/** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento, cancelamento e fechamento de agenda). */
+/** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento, cancelamento, fechamento de agenda e remarcação). */
 export type { BookingCatalog, CancellationSettlement, ServiceOffer } from './app/ports'
 
 export type AgendaModuleOptions = {
@@ -49,6 +50,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerAttendanceRoutes(app, ports, options.requireUser)
       registerCancellationRoutes(app, ports, options.requireUser)
       registerClosureRoutes(app, ports, options.requireUser)
+      registerRescheduleRoutes(app, ports, options.requireUser)
     },
   }
 }

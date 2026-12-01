@@ -25,6 +25,9 @@ const toBody = (appointment: LabeledAppointment): ScheduleAppointment => ({
   durationMinutes: appointment.durationMinutes,
   paymentMethod: appointment.paymentMethod,
   status: appointment.status,
+  proposal: appointment.proposal
+    ? { startsAt: appointment.proposal.startsAt.toISOString(), endsAt: appointment.proposal.endsAt.toISOString() }
+    : null,
 })
 
 /**
