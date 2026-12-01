@@ -33,6 +33,7 @@ model User {
   clientAppointments    Appointment[]       @relation("AppointmentClient")
   cancelledAppointments Appointment[]       @relation("AppointmentCanceller")
   notices               Notice[]
+  scheduleClosures      ScheduleClosure[]
   recordedPayments      Payment[]           @relation("PaymentRecorder")
 
   @@map("users")
@@ -69,10 +70,11 @@ model Barbershop {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  managers    BarbershopManager[]
-  memberships BarberMembership[]
-  services    Service[]
-  invitations Invitation[]
+  managers         BarbershopManager[]
+  memberships      BarberMembership[]
+  services         Service[]
+  invitations      Invitation[]
+  scheduleClosures ScheduleClosure[]
 
   @@map("barbershops")
 }
@@ -392,4 +394,21 @@ model Notice {
 
   @@index([userId, createdAt])
   @@map("notices")
+}
+
+/// Fechamento de agenda (spec 004, R13; ADR-0019): período em que o barbeiro deixa de atender numa
+/// barbearia (barbershop_id) ou em todas (null). Some dos horários livres; os agendamentos do período
+/// são cancelados pelo barbeiro (reembolso integral) no momento em que o fechamento é criado.
+model ScheduleClosure {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  barbershopId String?     @map("barbershop_id") @db.Uuid
+  barbershop   Barbershop? @relation(fields: [barbershopId], references: [id], onDelete: Restrict)
+  startsAt     DateTime    @map("starts_at") @db.Timestamptz
+  endsAt       DateTime    @map("ends_at") @db.Timestamptz
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, endsAt])
+  @@map("schedule_closures")
 }
