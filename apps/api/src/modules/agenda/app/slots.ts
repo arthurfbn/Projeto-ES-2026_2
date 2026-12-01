@@ -23,8 +23,10 @@ export async function loadBookingContext(
   const userIds = offered.map((barber) => barber.userId)
   const day = saoPauloDayBounds(input.date)
 
-  const [busy, names, appointmentsOnDay] = await Promise.all([
+  const [busy, closed, names, appointmentsOnDay] = await Promise.all([
     ports.appointments.busyByBarber({ userIds, ...day }),
+    // Spec 004, R13: fechamentos de agenda desta barbearia (ou de todas) ocupam o horário como agendamentos.
+    ports.closures.busyByBarber({ userIds, barbershopId: input.barbershopId, ...day }),
     ports.users.findNamesByIds(userIds),
     ports.appointments.countsOnDay({ barbershopId: input.barbershopId, ...day }),
   ])
@@ -34,7 +36,7 @@ export async function loadBookingContext(
     barbers: offered.map((barber) => ({
       ...barber,
       name: names.get(barber.userId) ?? '',
-      busy: busy.get(barber.userId) ?? [],
+      busy: [...(busy.get(barber.userId) ?? []), ...(closed.get(barber.userId) ?? [])],
     })),
     appointmentsOnDay,
   }
