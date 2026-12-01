@@ -1,13 +1,16 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { CompleteAppointmentRequest } from '@shavey/contracts'
+import type { CompleteAppointmentRequest, CreateClosureRequest } from '@shavey/contracts'
 import {
   cancelAppointment,
   changeAttendance,
+  createClosure,
   fetchBarbershopSchedule,
   fetchCancellationPreview,
+  fetchClosures,
   fetchMyAppointments,
   fetchRecentBarbershops,
+  removeClosure,
 } from './api'
 
 /** Chave raiz da Agenda: agendar (ou mudar status) invalida tudo que começa com ela. */
@@ -69,3 +72,32 @@ export function useCancelAppointment(appointmentId: MaybeRefOrGetter<string>) {
     },
   })
 }
+
+export const closuresQueryKey = ['schedule-closures'] as const
+
+/** Spec 004, R13: só busca para quem tem vínculo de barbeiro. */
+export function useClosures(enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery({
+    queryKey: closuresQueryKey,
+    queryFn: ({ signal }) => fetchClosures(signal),
+    enabled: computed(() => toValue(enabled)),
+  })
+}
+
+/** Fechar ou reabrir muda a Agenda, a agenda da barbearia e os horários livres. */
+function useClosureMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: closuresQueryKey }),
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
+  })
+}
+
+export const useCreateClosure = () => useClosureMutation((input: CreateClosureRequest) => createClosure(input))
+export const useRemoveClosure = () => useClosureMutation((closureId: string) => removeClosure(closureId))
