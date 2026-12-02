@@ -1,10 +1,8 @@
 import { fail, ok, type Result } from '../../../shared/result'
 import { planAppointment, type PaymentMethod } from '../core/booking'
+import { saoPauloDate } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 import { loadBookingContext } from './slots'
-
-/** Data do calendário de São Paulo (AAAA-MM-DD) de um instante; offset fixo, ver core/slots.ts. */
-const saoPauloDate = (instant: Date) => new Date(instant.getTime() - 3 * 60 * 60_000).toISOString().slice(0, 10)
 
 export type BookedAppointment = AppointmentRecord & { barberName: string }
 

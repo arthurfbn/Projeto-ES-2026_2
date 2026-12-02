@@ -10,6 +10,23 @@ import { fromDbDate } from './prisma-availability-repository'
  */
 export function createPrismaBookingCatalog(db: Db) {
   return {
+    /** Nomes de barbearias e serviços para a Agenda (R12, R15). Id desconhecido fica de fora. */
+    async labels({ barbershopIds, serviceIds }: { barbershopIds: readonly string[]; serviceIds: readonly string[] }) {
+      const [barbershops, services] = await Promise.all([
+        db.barbershop.findMany({ where: { id: { in: [...barbershopIds] } }, select: { id: true, name: true } }),
+        db.service.findMany({ where: { id: { in: [...serviceIds] } }, select: { id: true, name: true } }),
+      ])
+      return {
+        barbershops: new Map(barbershops.map((shop) => [shop.id, shop.name])),
+        services: new Map(services.map((service) => [service.id, service.name])),
+      }
+    },
+
+    /** R15: só gerente da barbearia vê a agenda dela. */
+    async isManager({ barbershopId, userId }: { barbershopId: string; userId: string }) {
+      return (await db.barbershopManager.count({ where: { barbershopId, userId } })) > 0
+    },
+
     async serviceOffer({ barbershopId, serviceId }: { barbershopId: string; serviceId: string }) {
       const service = await db.service.findFirst({
         where: { id: serviceId, barbershopId },

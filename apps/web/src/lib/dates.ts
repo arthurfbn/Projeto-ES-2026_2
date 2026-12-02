@@ -45,3 +45,8 @@ export function nextDays(start: string, count: number): { date: string; label: s
     return { date, label: `${weekdayShort[day.getUTCDay()]} ${dayOfMonth}/${month}` }
   })
 }
+
+/** Rótulo curto do dia em São Paulo ("seg 30/11"), a partir de um instante ISO em UTC. */
+export function formatWeekdayDay(iso: string): string {
+  return nextDays(todaySaoPaulo(new Date(iso)), 1)[0]?.label ?? formatDayMonth(iso)
+}

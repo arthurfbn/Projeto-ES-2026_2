@@ -14,3 +14,10 @@ describe('datas da agenda', () => {
     ])
   })
 })
+
+describe('rótulo do dia de um agendamento', () => {
+  it('usa o dia de São Paulo, mesmo quando em UTC já é o dia seguinte', async () => {
+    const { formatWeekdayDay } = await import('./dates')
+    expect(formatWeekdayDay('2026-12-01T01:30:00.000Z')).toBe('seg 30/11')
+  })
+})

@@ -44,6 +44,9 @@ const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay()
 const saoPauloInstant = (date: string, minute: number) =>
   new Date(Date.parse(`${date}T00:00:00-03:00`) + minute * MINUTE_MS)
 
+/** Data do calendário de São Paulo (AAAA-MM-DD) de um instante, com o mesmo offset fixo. */
+export const saoPauloDate = (instant: Date) => new Date(instant.getTime() - 3 * 60 * MINUTE_MS).toISOString().slice(0, 10)
+
 /** Início e fim ([from, to)) de um dia do calendário de São Paulo. */
 export const saoPauloDayBounds = (date: string) => ({
   from: saoPauloInstant(date, 0),

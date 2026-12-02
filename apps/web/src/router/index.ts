@@ -48,6 +48,12 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        path: '/agenda',
+        name: 'schedule',
+        component: () => import('@/features/agenda/pages/AgendaPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: '/vinculos/:membershipId',
         name: 'membership',
         component: () => import('@/features/barbearias/pages/MembershipPage.vue'),

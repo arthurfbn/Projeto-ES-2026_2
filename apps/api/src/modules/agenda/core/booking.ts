@@ -1,5 +1,5 @@
 import { fail, ok, type Result } from '../../../shared/result'
-import { assignAnyBarber, freeSlots, type SlotBarber } from './slots'
+import { assignAnyBarber, freeSlots, saoPauloDate, type SlotBarber } from './slots'
 
 /**
  * Agendar (spec 003, R9–R11; ADR-0013, ADR-0023). Função pura: o horário só vira agendamento se
@@ -27,9 +27,6 @@ export type AppointmentPlan = {
 }
 
 const MINUTE_MS = 60_000
-
-/** Data do calendário de São Paulo de um instante (offset fixo de -03:00, ver slots.ts). */
-const saoPauloDate = (instant: Date) => new Date(instant.getTime() - 3 * 60 * MINUTE_MS).toISOString().slice(0, 10)
 
 /** ADR-0013: no local nasce confirmado; online nasce pendente até o pagamento. */
 const initialStatus = (method: PaymentMethod): AppointmentStatus => (method === 'on_site' ? 'confirmed' : 'pending')

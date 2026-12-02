@@ -12,6 +12,7 @@ import type {
   UpdateServiceRequest,
   WeeklyWindow,
 } from '@shavey/contracts'
+import { scheduleQueryKey } from '@/features/agenda/queries'
 import { meQueryKey } from '@/features/conta/queries'
 import { ApiError } from '@/lib/http'
 import {
@@ -87,7 +88,13 @@ export function useCreateAppointment(barbershopId: MaybeRefOrGetter<string>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: CreateAppointmentRequest) => createAppointment(toValue(barbershopId), input),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['slots'] }),
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+        // O agendamento novo entra na Agenda e nas Recentes.
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+      ])
+    },
   })
 }
 

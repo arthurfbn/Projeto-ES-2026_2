@@ -24,6 +24,13 @@ export type ServiceOffer = { serviceIsActive: boolean; barbers: OfferedBarber[] 
 export interface BookingCatalog {
   /** null = o serviço não é desta barbearia. */
   serviceOffer(input: { barbershopId: string; serviceId: string }): Promise<ServiceOffer | null>
+  /** Nomes para a Agenda (R12, R15). */
+  labels(input: {
+    barbershopIds: readonly string[]
+    serviceIds: readonly string[]
+  }): Promise<{ barbershops: Map<string, string>; services: Map<string, string> }>
+  /** R15: o usuário é gerente da barbearia. */
+  isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
 }
 
 /** Agendamentos ativos (R5) e do dia (R8), lidos da tabela `appointments`. */
@@ -46,6 +53,12 @@ export type AppointmentRecord = NewAppointment & { id: string }
 export interface AppointmentRepository {
   /** Traduz a constraint de sobreposição do banco (corrida entre dois clientes, CA8) em erro de domínio. */
   create(appointment: NewAppointment): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
+  /** R12: os que o usuário marcou como cliente ou atende como barbeiro, com início a partir de `from`. */
+  listForUser(input: { userId: string; from: Date }): Promise<AppointmentRecord[]>
+  /** R15: todos os da barbearia em [from, to). */
+  listForBarbershop(input: { barbershopId: string; from: Date; to: Date }): Promise<AppointmentRecord[]>
+  /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
+  recentBarbershopIds(input: { clientUserId: string; limit: number }): Promise<string[]>
 }
 
 /** Do módulo identidade: nome de cada barbeiro. */
