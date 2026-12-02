@@ -14,6 +14,11 @@ export type NewInvitation = {
   inviteeUserId: string
   kind: InvitationKind
   isExclusive: boolean
+  /**
+   * Instante do envio, pelo relógio da aplicação: gravado em `created_at` para a constraint
+   * `expires_at > created_at` usar o mesmo relógio da validade (e não a hora do banco).
+   */
+  createdAt: Date
   expiresAt: Date
 }
 
@@ -61,6 +66,7 @@ export function planInvitation(input: {
     inviteeUserId: invitee.id,
     kind,
     isExclusive: kind === 'barber' && input.isExclusive,
+    createdAt: input.now,
     expiresAt: addDays(input.now, INVITATION_TTL_DAYS),
   })
 }
