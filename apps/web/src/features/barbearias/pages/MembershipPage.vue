@@ -5,6 +5,7 @@ import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/lib/http'
 import { formatCep } from '@/lib/masks'
 import { summarizeWindows } from '@/lib/weekly-windows'
+import OwnCommissionRules from '@/features/comissoes/components/OwnCommissionRules.vue'
 import AvailabilitySection from '../components/AvailabilitySection.vue'
 import { useOwnMembership } from '../queries'
 
@@ -147,6 +148,8 @@ const shiftLines = computed(() => summarizeWindows(membership.value?.shift ?? []
         :membership-id="membership.id"
         :is-active="membership.isActive"
       />
+
+      <OwnCommissionRules :membership-id="membership.id" />
     </template>
   </AppShell>
 </template>

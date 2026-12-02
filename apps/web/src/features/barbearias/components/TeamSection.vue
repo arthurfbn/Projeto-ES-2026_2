@@ -4,6 +4,7 @@ import type { Membership, UpdateMembershipRequest, WeeklyWindow } from '@shavey/
 import { formErrorsFrom } from '@/features/conta/form-errors'
 import { summarizeWindows } from '@/lib/weekly-windows'
 import { useMemberships, useUpdateMembership, useUpdateShift } from '../queries'
+import CommissionRulesPanel from '@/features/comissoes/components/CommissionRulesPanel.vue'
 import BarberServicesPanel from './BarberServicesPanel.vue'
 import ShiftEditor from './ShiftEditor.vue'
 
@@ -16,6 +17,8 @@ const updateMembership = useUpdateMembership(() => props.barbershopId)
 const editingId = ref<string | null>(null)
 /** Vínculo com o painel de serviços do barbeiro aberto (R16). */
 const servicesOpenId = ref<string | null>(null)
+/** Vínculo com o painel de comissão aberto (spec 003, R18). */
+const commissionOpenId = ref<string | null>(null)
 const actionError = ref<{ membershipId: string; message: string } | null>(null)
 
 const hiredFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' })
@@ -183,6 +186,14 @@ const busy = () => updateShift.isPending.value || updateMembership.isPending.val
           >
             Serviços do barbeiro
           </button>
+          <button
+            type="button"
+            class="h-9 rounded-md border border-input px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
+            :aria-expanded="commissionOpenId === membership.id"
+            @click="commissionOpenId = commissionOpenId === membership.id ? null : membership.id"
+          >
+            Comissão
+          </button>
         </div>
         <p
           v-if="actionError?.membershipId === membership.id"
@@ -193,6 +204,12 @@ const busy = () => updateShift.isPending.value || updateMembership.isPending.val
         </p>
         <BarberServicesPanel
           v-if="servicesOpenId === membership.id"
+          :barbershop-id="barbershopId"
+          :membership-id="membership.id"
+          :barber-name="membership.barber.name"
+        />
+        <CommissionRulesPanel
+          v-if="commissionOpenId === membership.id"
           :barbershop-id="barbershopId"
           :membership-id="membership.id"
           :barber-name="membership.barber.name"
