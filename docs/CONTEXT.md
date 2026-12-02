@@ -177,7 +177,7 @@ Aberta pelo cliente quando declara ter pago no local e o pagamento não foi reco
 ### Remuneração e métricas (ODS 8, meta 8.5)
 
 **Regra de comissão** (CommissionRule)
-Como calcular a comissão do barbeiro numa barbearia, definida pelo gerente no vínculo: **percentual**, **fixa** (valor por atendimento) ou **escalonada**; **geral** (todos os serviços) ou **por serviço**, qualquer tipo em qualquer escopo; sempre com vigência (início obrigatório, fim opcional), sem sobrepor outra regra do mesmo escopo. Para um atendimento, vale a regra do serviço, se houver; senão, a geral (ADR-0023).
+Como calcular a comissão do barbeiro numa barbearia, definida pelo gerente no vínculo: **percentual**, **fixa** (valor por atendimento) ou **escalonada**; **geral** (todos os serviços) ou **por serviço**, qualquer tipo em qualquer escopo; sempre com vigência (início obrigatório, fim opcional), sem sobrepor outra regra do mesmo escopo. Para um atendimento, vale a regra do serviço, se houver; senão, a geral (ADR-0023). A regra **não é editada**: começa hoje ou depois; para mudar, o gerente a **encerra** (define o fim, a partir de hoje) e cria outra; só **exclui** a que ainda não começou. Percentual com até duas casas (ex.: 42,5%); a comissão é arredondada ao centavo mais próximo (decisões de 01/12).
 
 **Comissão escalonada** (Tiered commission)
 Faixas de percentual sobre o faturamento do mês civil (fuso de São Paulo). **Geral**: sobre o **faturamento mensal do barbeiro naquela barbearia**, todos os serviços inclusive os que têm regra própria. **Por serviço**: sobre o faturamento mensal só daquele serviço. Cálculo **marginal**: cada parte do valor recebe o percentual da faixa em que cai, como no imposto de renda — passar de faixa nunca diminui o que já foi ganho.
