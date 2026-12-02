@@ -93,6 +93,39 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       return rows.map((row) => row.barbershopId)
     },
 
+    findById: (appointmentId) => db.appointment.findUnique({ where: { id: appointmentId }, select: recordFields }),
+
+    async transition({ appointmentId, from, to }) {
+      const { count } = await db.appointment.updateMany({ where: { id: appointmentId, status: from }, data: { status: to } })
+      return count > 0
+    },
+
+    async complete({ appointmentId, barbershopId, payment }) {
+      return db.$transaction(async (tx) => {
+        const { count } = await tx.appointment.updateMany({
+          where: { id: appointmentId, status: 'in_progress' },
+          data: { status: 'completed' },
+        })
+        if (count === 0) return false
+        if (payment) {
+          await tx.payment.create({
+            data: {
+              barbershopId,
+              appointmentId,
+              provider: 'manual',
+              onSiteMethod: payment.method,
+              amountCents: payment.amountCents,
+              tipCents: payment.tipCents,
+              status: 'paid',
+              paidAt: payment.paidAt,
+              recordedByUserId: payment.recordedByUserId,
+            },
+          })
+        }
+        return true
+      })
+    },
+
     async create(appointment) {
       for (let attempt = 1; ; attempt++) {
         try {

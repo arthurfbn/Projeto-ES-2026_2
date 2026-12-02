@@ -1,4 +1,7 @@
 import {
+  attendanceResponseSchema,
+  type AttendanceResponse,
+  type CompleteAppointmentRequest,
   barbershopScheduleResponseSchema,
   myAppointmentsResponseSchema,
   recentBarbershopsResponseSchema,
@@ -6,7 +9,7 @@ import {
   type MyAppointment,
   type RecentBarbershopsResponse,
 } from '@shavey/contracts'
-import { apiGet } from '@/lib/http'
+import { apiGet, apiPost } from '@/lib/http'
 
 /** R12: agenda de quem entrou, de hoje em diante; `onlyClient` = "Meus agendamentos". */
 export async function fetchMyAppointments(onlyClient: boolean, signal?: AbortSignal): Promise<MyAppointment[]> {
@@ -17,6 +20,15 @@ export async function fetchMyAppointments(onlyClient: boolean, signal?: AbortSig
 /** R4: barbearias onde já agendou, da mais recente para a mais antiga. */
 export async function fetchRecentBarbershops(signal?: AbortSignal): Promise<RecentBarbershopsResponse['barbershops']> {
   return (await apiGet('/me/recent-barbershops', recentBarbershopsResponseSchema, { signal })).barbershops
+}
+
+/** R13, R14: iniciar, não compareceu e concluir (com pagamento no local). */
+export function changeAttendance(
+  appointmentId: string,
+  action: 'start' | 'no-show' | 'complete',
+  body: CompleteAppointmentRequest = {},
+): Promise<AttendanceResponse> {
+  return apiPost(`/appointments/${encodeURIComponent(appointmentId)}/${action}`, body, attendanceResponseSchema)
 }
 
 /** R15: agenda da barbearia num dia (só gerente). */

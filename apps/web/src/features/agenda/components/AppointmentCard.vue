@@ -3,12 +3,18 @@ import type { ScheduleAppointment, ScheduleRole } from '@shavey/contracts'
 import { formatTime } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { statusLabel } from '../labels'
+import AttendanceActions from './AttendanceActions.vue'
 
 /**
  * Um agendamento na Agenda (R12) ou na agenda da barbearia (R15). Com `role`, mostra se a pessoa
  * marcou como cliente ou atende: por texto e ícone, não só por cor (acessibilidade).
  */
-defineProps<{ appointment: ScheduleAppointment; role?: ScheduleRole }>()
+defineProps<{
+  appointment: ScheduleAppointment
+  role?: ScheduleRole
+  /** Barbeiro do agendamento ou gerente: mostra iniciar, não compareceu e concluir (R13). */
+  actionable?: boolean
+}>()
 </script>
 
 <template>
@@ -78,5 +84,9 @@ defineProps<{ appointment: ScheduleAppointment; role?: ScheduleRole }>()
         {{ formatCents(appointment.priceCents) }} · {{ appointment.paymentMethod === 'on_site' ? 'no local' : 'online' }}
       </span>
     </p>
+    <AttendanceActions
+      v-if="actionable"
+      :appointment="appointment"
+    />
   </article>
 </template>

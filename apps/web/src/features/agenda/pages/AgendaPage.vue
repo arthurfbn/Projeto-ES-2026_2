@@ -111,6 +111,7 @@ function choose(next: View) {
             :key="`${appointment.id}-${appointment.role}`"
             :appointment="appointment"
             :role="appointment.role"
+            :actionable="appointment.role === 'barber'"
           />
         </section>
       </div>

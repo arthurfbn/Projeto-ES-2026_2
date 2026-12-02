@@ -78,6 +78,7 @@ const { data, isPending, isError, refetch } = useBarbershopSchedule(() => props.
           v-for="appointment in data.appointments"
           :key="appointment.id"
           :appointment="appointment"
+          actionable
         />
       </div>
     </div>
