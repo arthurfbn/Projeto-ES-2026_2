@@ -349,3 +349,16 @@ model Payment {
   @@index([barbershopId, createdAt])
   @@map("payments")
 }
+
+/// Evento de webhook do provedor de pagamento já processado (ADR-0007, ADR-0017): o par
+/// (provider, provider_event_id) é único, então o mesmo evento entregue de novo não é aplicado duas vezes.
+model PaymentEvent {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider        PaymentProvider
+  providerEventId String          @map("provider_event_id")
+  type            String
+  receivedAt      DateTime        @default(now()) @map("received_at") @db.Timestamptz
+
+  @@unique([provider, providerEventId])
+  @@map("payment_events")
+}
