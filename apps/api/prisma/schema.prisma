@@ -107,9 +107,10 @@ model BarberMembership {
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   allowedShifts       AllowedShift[]
 
-  barberServices BarberService[]
-  availabilities BarberAvailability[]
-  appointments   Appointment[]
+  barberServices  BarberService[]
+  availabilities  BarberAvailability[]
+  appointments    Appointment[]
+  commissionRules CommissionRule[]
 
   @@unique([barbershopId, userId])
   @@unique([id, barbershopId])
@@ -130,8 +131,9 @@ model Service {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  barberServices BarberService[]
-  appointments   Appointment[]
+  barberServices  BarberService[]
+  appointments    Appointment[]
+  commissionRules CommissionRule[]
 
   @@unique([id, barbershopId])
   @@index([barbershopId])
@@ -348,4 +350,42 @@ model Payment {
   @@index([appointmentId])
   @@index([barbershopId, createdAt])
   @@map("payments")
+}
+
+// ─── Comissões (spec 003, R18; ADR-0014, ADR-0023) ─────────────────────────
+
+enum CommissionKind {
+  percentage
+  fixed
+  tiered
+
+  @@map("commission_kind")
+}
+
+/// Regra de comissão do vínculo: geral (service_id nulo) ou por serviço, com vigência em datas de
+/// São Paulo (inclusivas; fim nulo = sem fim). Não é editada: encerra-se e cria-se outra.
+/// Sem sobreposição de vigência no mesmo escopo (EXCLUDE no banco).
+model CommissionRule {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId String           @map("barbershop_id") @db.Uuid
+  membershipId String           @map("membership_id") @db.Uuid
+  membership   BarberMembership @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  /// Nulo = regra geral. Que o serviço é da mesma barbearia, o caso de uso confere.
+  serviceId    String?          @map("service_id") @db.Uuid
+  service      Service?         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  kind         CommissionKind
+  /// Percentual em pontos-base (100% = 10000), só na percentual.
+  percentageBp Int?             @map("percentage_bp")
+  /// Valor por atendimento, só na fixa.
+  fixedCents   Int?             @map("fixed_cents")
+  /// Faixas [{ upToCents, percentageBp }], a última sem limite; só na escalonada.
+  tiers        Json?
+  validFrom    DateTime         @map("valid_from") @db.Date
+  validUntil   DateTime?        @map("valid_until") @db.Date
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([membershipId])
+  @@index([serviceId])
+  @@map("commission_rules")
 }
