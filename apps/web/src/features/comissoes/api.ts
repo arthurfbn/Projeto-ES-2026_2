@@ -2,10 +2,12 @@ import {
   commissionActivationListResponseSchema,
   commissionActivationResponseSchema,
   commissionActivationsResponseSchema,
+  commissionEntryListResponseSchema,
   commissionRuleListResponseSchema,
   commissionRuleResponseSchema,
   type ActivateCommissionRuleRequest,
   type CommissionActivation,
+  type CommissionEntryListResponse,
   type CommissionRule,
   type CreateCommissionRuleRequest,
 } from '@shavey/contracts'
@@ -58,4 +60,18 @@ export async function endCommissionActivation(
 ): Promise<CommissionActivation> {
   const path = `/barbershops/${encodeURIComponent(barbershopId)}/commission-activations/${encodeURIComponent(activationId)}/end`
   return (await apiPost(path, { endsOn }, commissionActivationResponseSchema)).activation
+}
+
+/**
+ * R21: lançamentos do mês (AAAA-MM) de um barbeiro. Com a barbearia, a visão do gerente (Equipe);
+ * sem ela, a do próprio barbeiro (página do vínculo).
+ */
+export async function fetchCommissionEntries(
+  input: { membershipId: string; barbershopId?: string; month: string },
+  signal?: AbortSignal,
+): Promise<CommissionEntryListResponse> {
+  const membership = `/memberships/${encodeURIComponent(input.membershipId)}`
+  const base = input.barbershopId ? `/barbershops/${encodeURIComponent(input.barbershopId)}${membership}` : membership
+  const path = `${base}/commission-entries?month=${encodeURIComponent(input.month)}`
+  return apiGet(path, commissionEntryListResponseSchema, { signal })
 }

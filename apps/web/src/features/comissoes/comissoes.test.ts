@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node'
 import type {
   BarbershopResponse,
   CommissionActivation,
+  CommissionEntryListResponse,
   CommissionRule,
   MeResponse,
   Membership,
@@ -108,6 +109,36 @@ const activation = (rule: CommissionRule, overrides: Partial<CommissionActivatio
   ...overrides,
 })
 
+const thisMonth = todaySaoPaulo().slice(0, 7)
+
+/** Corte com a Padrão 40% e gorjeta de R$ 5; Barba "sem regra". */
+const monthEntries = (month = thisMonth): CommissionEntryListResponse => ({
+  month,
+  entries: [
+    {
+      id: '6c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e15',
+      appointmentId: '7d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f26',
+      attendedOn: `${month}-01`,
+      service: { id: corteId, name: 'Corte' },
+      baseCents: 5000,
+      commissionCents: 2000,
+      tipCents: 500,
+      rule: padrao,
+    },
+    {
+      id: '8e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a37',
+      appointmentId: '9f2a3b4c-5d6e-4f7a-8b8c-9d0e1f2a3b48',
+      attendedOn: `${month}-01`,
+      service: { id: corteId, name: 'Barba' },
+      baseCents: 3000,
+      commissionCents: 0,
+      tipCents: 0,
+      rule: null,
+    },
+  ],
+  totals: { baseCents: 8000, commissionCents: 2000, tipCents: 500 },
+})
+
 /** Gestão da Navalha com Léo e Bia na Equipe; API de comissões com estado. */
 function managerApi(
   options: { rules?: CommissionRule[]; activations?: CommissionActivation[]; failActivation?: () => Response } = {},
@@ -155,6 +186,9 @@ function managerApi(
     }),
     http.get(`*/api/barbershops/${shopId}/memberships/:membershipId/commission-activations`, () =>
       HttpResponse.json({ activations }),
+    ),
+    http.get(`*/api/barbershops/${shopId}/memberships/:membershipId/commission-entries`, ({ request }) =>
+      HttpResponse.json(monthEntries(new URL(request.url).searchParams.get('month') ?? thisMonth)),
     ),
     http.post(`*/api/barbershops/${shopId}/commission-activations/:activationId/end`, async ({ request, params }) => {
       const body = (await request.json()) as { endsOn: string }
@@ -348,6 +382,21 @@ describe('comissão do barbeiro na Equipe (R18a)', () => {
     expect(calls.at(-1)).toEqual({ action: 'end', body: { endsOn: todaySaoPaulo() } })
   })
 
+  it('CA17: o gerente vê os lançamentos do mês do barbeiro e os totais', async () => {
+    managerApi({ rules: [padrao], activations: [activation(padrao)] })
+    const wrapper = await openShop()
+    await waitUntil(() => wrapper.findAll('button').some((candidate) => candidate.text() === 'Comissão'))
+
+    await button(wrapper, 'Comissão').trigger('click')
+    await waitUntil(() => wrapper.find('[data-testid="commission-entries"]').exists())
+
+    const entries = wrapper.get('[data-testid="commission-entries"]').text()
+    expect(entries).toContain('Corte')
+    expect(entries).toContain('Sem regra')
+    expect(entries).toMatch(/Comissão do mês\s*R\$\s20,00/)
+    expect(entries).toMatch(/Gorjetas\s*R\$\s5,00/)
+  })
+
   it('barbeiro sem comissão ativada vê o aviso de "sem regra"', async () => {
     managerApi({ rules: [padrao] })
     const wrapper = await openShop()
@@ -361,7 +410,8 @@ describe('comissão do barbeiro na Equipe (R18a)', () => {
 })
 
 describe('barbeiro vê a própria comissão na página do vínculo', () => {
-  it('lista as ativações, só leitura', async () => {
+  function ownApi() {
+    const months: string[] = []
     const own: OwnMembershipResponse = {
       membership: {
         id: leoId,
@@ -381,7 +431,43 @@ describe('barbeiro vê a própria comissão na página do vínculo', () => {
       http.get(`*/api/memberships/${leoId}/commission-activations`, () =>
         HttpResponse.json({ activations: [activation(padrao)] }),
       ),
+      http.get(`*/api/memberships/${leoId}/commission-entries`, ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month') ?? thisMonth
+        months.push(month)
+        return HttpResponse.json(month === thisMonth ? monthEntries() : { ...monthEntries(month), entries: [], totals: { baseCents: 0, commissionCents: 0, tipCents: 0 } })
+      }),
     )
+    return months
+  }
+
+  it('CA17: lançamentos do mês com data, serviço, base, regra, comissão e gorjeta, e os totais', async () => {
+    ownApi()
+    const { wrapper } = await renderRoute(`/vinculos/${leoId}`)
+    await waitUntil(() => wrapper.find('[data-testid="commission-entries"]').exists())
+
+    const entries = wrapper.get('[data-testid="commission-entries"]').text()
+    expect(entries).toContain(`01/${thisMonth.slice(5)}`)
+    expect(entries).toContain('Corte')
+    expect(entries).toContain('Padrão 40%')
+    expect(entries).toMatch(/R\$\s50,00/)
+    expect(entries).toContain('Sem regra')
+    expect(entries).toMatch(/Comissão do mês\s*R\$\s20,00/)
+    expect(entries).toMatch(/Gorjetas\s*R\$\s5,00/)
+  })
+
+  it('trocar o mês busca os lançamentos daquele mês; mês sem atendimento avisa', async () => {
+    const months = ownApi()
+    const { wrapper } = await renderRoute(`/vinculos/${leoId}`)
+    await waitUntil(() => wrapper.find('[data-testid="commission-entries"]').exists())
+
+    await input(wrapper, 'Mês').setValue('2026-01')
+    await waitUntil(() => wrapper.text().includes('Nenhum atendimento concluído neste mês.'))
+
+    expect(months).toContain('2026-01')
+  })
+
+  it('lista as ativações, só leitura', async () => {
+    ownApi()
     const { wrapper } = await renderRoute(`/vinculos/${leoId}`)
     await waitUntil(() => wrapper.find('[data-testid="commission-activations"]').exists())
 

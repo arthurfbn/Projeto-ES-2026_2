@@ -5,6 +5,7 @@ import { formErrorsFrom } from '@/features/conta/form-errors'
 import { todaySaoPaulo } from '@/lib/dates'
 import { useCommissionActivations, useCommissionMutations } from '../queries'
 import ActivationList from './ActivationList.vue'
+import CommissionEntries from './CommissionEntries.vue'
 
 /**
  * Comissão de um barbeiro, na Equipe (R18a; ADR-0025). O gerente vê as ativações e pode encerrar
@@ -125,5 +126,10 @@ const smallButton =
         </p>
       </template>
     </ActivationList>
+    <CommissionEntries
+      class="border-t pt-3"
+      :barbershop-id="barbershopId"
+      :membership-id="membershipId"
+    />
   </div>
 </template>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useOwnCommissionActivations } from '../queries'
 import ActivationList from './ActivationList.vue'
+import CommissionEntries from './CommissionEntries.vue'
 
-/** Comissão do próprio barbeiro, na página do vínculo (R18a; só leitura). */
+/** Comissão do próprio barbeiro, na página do vínculo (R18a, R21; só leitura). */
 const props = defineProps<{ membershipId: string }>()
 const { data: activations, isPending, isError, refetch } = useOwnCommissionActivations(() => props.membershipId)
 </script>
@@ -45,6 +46,10 @@ const { data: activations, isPending, isError, refetch } = useOwnCommissionActiv
     <ActivationList
       v-else
       :activations="activations"
+    />
+    <CommissionEntries
+      class="mt-3 border-t pt-4"
+      :membership-id="membershipId"
     />
   </section>
 </template>
