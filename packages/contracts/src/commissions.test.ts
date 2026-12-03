@@ -41,14 +41,19 @@ describe('commissionTermsSchema (R18; ADR-0014)', () => {
 describe('createCommissionRuleRequestSchema (R18; catálogo)', () => {
   const valid = { name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }
 
-  it('regra geral sem fim: serviço e duração assumem null', () => {
+  it('regra geral sem fim: serviço e duração assumem null, e vale todos os dias', () => {
     expect(createCommissionRuleRequestSchema.parse(valid)).toEqual({
       name: 'Padrão 40%',
       kind: 'percentage',
       percentageBp: 4000,
       serviceId: null,
       durationDays: null,
+      weekdays: [],
     })
+  })
+
+  it('#82: dias da semana de 0 (domingo) a 6 (sábado)', () => {
+    expect(createCommissionRuleRequestSchema.parse({ ...valid, weekdays: [2] }).weekdays).toEqual([2])
   })
 
   it('regra de período guarda a duração em dias', () => {
@@ -59,6 +64,8 @@ describe('createCommissionRuleRequestSchema (R18; catálogo)', () => {
     ['nome vazio', { name: '  ' }],
     ['duração zero', { durationDays: 0 }],
     ['duração fracionada', { durationDays: 1.5 }],
+    ['dia da semana 7', { weekdays: [7] }],
+    ['dia da semana fracionado', { weekdays: [1.5] }],
     ['campo de outro tipo', { kind: 'fixed', fixedCents: 100, percentageBp: 10 }],
     ['campo desconhecido', { hack: 1 }],
   ])('recusa %s', (_caso, change) => {

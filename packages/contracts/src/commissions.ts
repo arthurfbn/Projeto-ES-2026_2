@@ -59,6 +59,10 @@ export type CommissionTerms = z.infer<typeof commissionTermsSchema>
 const dateSchema = z.iso.date('Informe uma data válida.')
 const nameSchema = z.string().trim().min(1, 'Dê um nome à regra.').max(60, 'Nome longo demais.')
 const durationMessage = 'A duração é em dias inteiros, a partir de 1.'
+const weekdaysMessage = 'Escolha dias da semana de domingo a sábado.'
+
+/** #82: dia da semana como no `getUTCDay`: 0 = domingo … 6 = sábado. */
+export const weekdaySchema = z.number().refine((value) => Number.isInteger(value) && value >= 0 && value <= 6, weekdaysMessage)
 
 /** POST /barbershops/:barbershopId/commission-rules (só gerente). */
 export const createCommissionRuleRequestSchema = z.intersection(
@@ -73,6 +77,8 @@ export const createCommissionRuleRequestSchema = z.intersection(
         .refine((value) => Number.isInteger(value) && value >= 1, durationMessage)
         .nullable()
         .default(null),
+      /** #82: dias da semana em que a regra vale; vazio (ou os sete) = todos os dias. */
+      weekdays: z.array(weekdaySchema).max(7, weekdaysMessage).default([]),
     })
     .strict(),
   commissionTermsSchema,
@@ -96,6 +102,8 @@ export const commissionRuleSchema = z.object({
   service: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   terms: commissionTermsSchema,
   durationDays: z.number().int().nullable(),
+  /** Em ordem; vazio = todos os dias. */
+  weekdays: z.array(z.number().int()),
 })
 
 export const commissionActivationStatusSchema = z.enum(['scheduled', 'active', 'ended'])
@@ -140,6 +148,7 @@ export const commissionErrorMessages = {
   INVALID_FIXED_AMOUNT: 'Informe um valor maior que zero.',
   INVALID_TIERS: tiersMessage,
   INVALID_DURATION: durationMessage,
+  INVALID_WEEKDAYS: weekdaysMessage,
   START_IN_PAST: 'A ativação começa hoje ou depois: o que já foi lançado não é recalculado.',
   INVALID_VALIDITY: 'O fim precisa ser no início da ativação ou depois dele.',
   ALREADY_ENDED: 'Esta ativação já foi encerrada.',
