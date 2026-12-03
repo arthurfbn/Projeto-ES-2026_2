@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import AppShell from '@/components/AppShell.vue'
+import { formatWeekdayDay } from '@/lib/dates'
+import AppointmentCard from '../components/AppointmentCard.vue'
+import { groupByDay } from '../labels'
+import { useMyAppointments } from '../queries'
+
+/**
+ * Agenda (spec 003, R12; ADR-0022): de hoje em diante, os horários que a pessoa marcou como
+ * cliente e os que atende como barbeiro. `?como=cliente` é "Meus agendamentos".
+ */
+type View = 'tudo' | 'cliente' | 'atendendo'
+const views: { value: View; label: string }[] = [
+  { value: 'tudo', label: 'Tudo' },
+  { value: 'cliente', label: 'Como cliente' },
+  { value: 'atendendo', label: 'Atendendo' },
+]
+
+const route = useRoute()
+const router = useRouter()
+const view = computed<View>(() => {
+  const como = route.query.como
+  return como === 'cliente' || como === 'atendendo' ? como : 'tudo'
+})
+
+const { data, isPending, isError, refetch } = useMyAppointments(() => view.value === 'cliente')
+const visible = computed(() =>
+  (data.value ?? []).filter((appointment) => view.value !== 'atendendo' || appointment.role === 'barber'),
+)
+const days = computed(() => groupByDay(visible.value, (appointment) => formatWeekdayDay(appointment.startsAt)))
+
+function choose(next: View) {
+  void router.replace({ name: 'schedule', query: next === 'tudo' ? {} : { como: next } })
+}
+</script>
+
+<template>
+  <AppShell>
+    <h1 class="font-display text-[2rem] font-extrabold leading-tight tracking-[-0.02em]">
+      Agenda
+    </h1>
+
+    <ul
+      class="flex gap-2"
+      aria-label="Mostrar"
+    >
+      <li
+        v-for="option in views"
+        :key="option.value"
+      >
+        <button
+          type="button"
+          :aria-pressed="view === option.value"
+          class="h-10 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          :class="view === option.value ? 'border-accent bg-accent text-accent-foreground' : 'bg-card'"
+          @click="choose(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </li>
+    </ul>
+
+    <div aria-live="polite">
+      <div
+        v-if="isPending"
+        class="h-40 animate-pulse rounded-xl bg-muted"
+        aria-label="Carregando a agenda"
+      />
+      <section
+        v-else-if="isError"
+        class="flex flex-col gap-3 rounded-xl border bg-card p-5"
+      >
+        <p>Não foi possível carregar a agenda.</p>
+        <button
+          type="button"
+          class="h-11 self-start rounded-md border px-4 font-semibold"
+          @click="refetch()"
+        >
+          Tentar de novo
+        </button>
+      </section>
+      <section
+        v-else-if="!days.length"
+        class="flex flex-col gap-3 rounded-xl border bg-card p-5"
+      >
+        <p>Agenda zerada, cabeça leve.</p>
+        <RouterLink
+          :to="{ name: 'home' }"
+          class="font-semibold underline underline-offset-4"
+        >
+          Buscar uma barbearia
+        </RouterLink>
+      </section>
+      <div
+        v-else
+        class="flex flex-col gap-6"
+      >
+        <section
+          v-for="group in days"
+          :key="group.day"
+          class="flex flex-col gap-3"
+          :aria-label="group.day"
+        >
+          <h2 class="font-display text-xl font-extrabold">
+            {{ group.day }}
+          </h2>
+          <AppointmentCard
+            v-for="appointment in group.items"
+            :key="`${appointment.id}-${appointment.role}`"
+            :appointment="appointment"
+            :role="appointment.role"
+            :actionable="appointment.role === 'barber'"
+          />
+        </section>
+      </div>
+    </div>
+  </AppShell>
+</template>

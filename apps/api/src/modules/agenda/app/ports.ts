@@ -1,4 +1,7 @@
 import type { Clock } from '../../../shared/clock'
+import type { Result } from '../../../shared/result'
+import type { OnSitePayment } from '../core/attendance'
+import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
 import type { AvailabilityWindow, BusyInterval } from '../core/slots'
 
 /** Barbeiro que realiza o serviço na barbearia, com preço e duração que valem para ele. */
@@ -22,17 +25,54 @@ export type ServiceOffer = { serviceIsActive: boolean; barbers: OfferedBarber[] 
 export interface BookingCatalog {
   /** null = o serviço não é desta barbearia. */
   serviceOffer(input: { barbershopId: string; serviceId: string }): Promise<ServiceOffer | null>
+  /** Nomes para a Agenda (R12, R15). */
+  labels(input: {
+    barbershopIds: readonly string[]
+    serviceIds: readonly string[]
+  }): Promise<{ barbershops: Map<string, string>; services: Map<string, string> }>
+  /** R15: o usuário é gerente da barbearia. */
+  isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
 }
 
-/**
- * Agendamentos ativos (R5) e do dia (R8). A tabela nasce na fatia de agendar (#45); até lá, o
- * adapter devolve vazio.
- */
+/** Agendamentos ativos (R5) e do dia (R8), lidos da tabela `appointments`. */
 export interface AppointmentReader {
   /** Agendamentos ativos de cada barbeiro (por userId), em qualquer barbearia, que tocam [from, to). */
   busyByBarber(input: { userIds: string[]; from: Date; to: Date }): Promise<Map<string, BusyInterval[]>>
   /** Agendamentos no dia naquela barbearia, por vínculo (R8). */
   countsOnDay(input: { barbershopId: string; from: Date; to: Date }): Promise<Map<string, number>>
+}
+
+export type NewAppointment = AppointmentPlan & {
+  barbershopId: string
+  clientUserId: string
+  barberUserId: string
+  serviceId: string
+}
+
+export type AppointmentRecord = NewAppointment & { id: string }
+
+export interface AppointmentRepository {
+  /** Traduz a constraint de sobreposição do banco (corrida entre dois clientes, CA8) em erro de domínio. */
+  create(appointment: NewAppointment): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
+  /** R12: os que o usuário marcou como cliente ou atende como barbeiro, com início a partir de `from`. */
+  listForUser(input: { userId: string; from: Date }): Promise<AppointmentRecord[]>
+  /** R15: todos os da barbearia em [from, to). */
+  listForBarbershop(input: { barbershopId: string; from: Date; to: Date }): Promise<AppointmentRecord[]>
+  /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
+  recentBarbershopIds(input: { clientUserId: string; limit: number }): Promise<string[]>
+  /** R13: o agendamento pelo id, de qualquer barbearia (quem chama confere barbeiro ou gerente). */
+  findById(appointmentId: string): Promise<AppointmentRecord | null>
+  /** Muda o status só se ainda estiver em `from` (duas ações ao mesmo tempo: só uma vale). */
+  transition(input: { appointmentId: string; from: AppointmentStatus; to: AppointmentStatus }): Promise<boolean>
+  /**
+   * R14: conclui (só se ainda em atendimento) e, se veio, grava o pagamento no local como pago,
+   * numa transação. Devolve false sem gravar nada se o status mudou no meio do caminho.
+   */
+  complete(input: {
+    appointmentId: string
+    barbershopId: string
+    payment: (OnSitePayment & { recordedByUserId: string; paidAt: Date }) | null
+  }): Promise<boolean>
 }
 
 /** Do módulo identidade: nome de cada barbeiro. */
@@ -42,7 +82,7 @@ export interface BarberNames {
 
 export type AgendaPorts = {
   catalog: BookingCatalog
-  appointments: AppointmentReader
+  appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
   clock: Clock
 }
