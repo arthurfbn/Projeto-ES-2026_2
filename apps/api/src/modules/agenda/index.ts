@@ -2,14 +2,17 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
-import type { AgendaPorts, BarberNames, BookingCatalog } from './app/ports'
+import type { AgendaPorts, BarberNames, BookingCatalog, OnlineCheckout } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
 /** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
-export type { BookingCatalog, ServiceOffer } from './app/ports'
+export type { BookingCatalog, OnlineCheckout, ServiceOffer } from './app/ports'
+
+/** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
+export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
 
 export type AgendaModuleOptions = {
   db: Db
@@ -20,13 +23,19 @@ export type AgendaModuleOptions = {
   catalog: BookingCatalog
   /** Do módulo identidade: nomes dos barbeiros. */
   users: BarberNames
+  /** Do módulo pagamentos: abrir o pagamento online. Sem ele, agendar online responde "indisponível". */
+  checkout?: OnlineCheckout
 }
+
+/** Sem provedor de pagamento configurado: o online responde "indisponível" (e o agendamento é cancelado). */
+const paymentUnavailable: OnlineCheckout = { start: async () => ({ ok: false, error: 'PAYMENT_UNAVAILABLE' }) }
 
 export function createAgendaModule(options: AgendaModuleOptions) {
   const ports: AgendaPorts = {
     catalog: options.catalog,
     appointments: createPrismaAppointmentRepository(options.db),
     users: options.users,
+    checkout: options.checkout ?? paymentUnavailable,
     clock: options.clock,
   }
 
