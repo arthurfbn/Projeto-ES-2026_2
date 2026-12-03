@@ -48,5 +48,25 @@ describe('seed da demo', () => {
 
     expect(await seedDemo(db, passwordHash)).toEqual({ created: false })
     expect(await db.barbershop.count()).toBe(4)
+    expect(await db.commissionRule.count()).toBe(4)
+  })
+
+  it('cada barbearia tem a "Padrão 40%" ativada para todos os seus barbeiros', async () => {
+    await seedDemo(db, passwordHash)
+
+    const memberships = await db.barberMembership.count()
+    expect(await db.commissionActivation.count({ where: { rule: { name: 'Padrão 40%', percentageBp: 4000 } } })).toBe(
+      memberships,
+    )
+  })
+
+  it('banco semeado antes da comissão: rodar de novo só acrescenta as regras', async () => {
+    await seedDemo(db, passwordHash)
+    await db.commissionActivation.deleteMany()
+    await db.commissionRule.deleteMany()
+
+    expect(await seedDemo(db, passwordHash)).toEqual({ created: true })
+    expect(await db.commissionRule.count()).toBe(4)
+    expect(await db.user.count()).toBe(31)
   })
 })

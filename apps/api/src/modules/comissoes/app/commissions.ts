@@ -24,7 +24,7 @@ export type ActivationView = {
 
 const today = (ports: CommissionPorts) => saoPauloDate(ports.clock.now())
 
-async function toRuleViews(ports: CommissionPorts, barbershopId: string, rules: RuleRecord[]): Promise<RuleView[]> {
+export async function toRuleViews(ports: CommissionPorts, barbershopId: string, rules: RuleRecord[]): Promise<RuleView[]> {
   const serviceIds = [...new Set(rules.flatMap((rule) => (rule.serviceId ? [rule.serviceId] : [])))]
   const names = await ports.catalog.serviceNames({ barbershopId, serviceIds })
   return rules.map(({ serviceId, ...rule }) => ({

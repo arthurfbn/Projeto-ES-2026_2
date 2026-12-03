@@ -138,6 +138,37 @@ export const commissionActivationsResponseSchema = z.object({
 
 export const commissionActivationResponseSchema = z.object({ activation: commissionActivationSchema })
 
+/**
+ * Lançamentos de comissão (R19–R21): um por atendimento concluído e pago, do mês pedido (AAAA-MM,
+ * calendário de São Paulo; sem mês = o atual). GET /memberships/:membershipId/commission-entries (o
+ * próprio barbeiro) e GET /barbershops/:barbershopId/memberships/:membershipId/commission-entries (gerente).
+ */
+const monthMessage = 'Informe o mês como AAAA-MM.'
+export const commissionEntriesQuerySchema = z
+  .object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, monthMessage).optional() })
+  .strict()
+
+export const commissionEntrySchema = z.object({
+  id: z.uuid(),
+  appointmentId: z.uuid(),
+  /** Dia do atendimento (AAAA-MM-DD). */
+  attendedOn: z.string(),
+  service: z.object({ id: z.uuid(), name: z.string() }),
+  /** Preço congelado do atendimento, sem gorjeta. */
+  baseCents: z.number().int(),
+  commissionCents: z.number().int(),
+  /** Gorjeta paga no atendimento: do barbeiro, fora da base da comissão. */
+  tipCents: z.number().int(),
+  /** null = "sem regra" (R20): nenhuma ativação valia no dia, lançamento de valor zero. */
+  rule: commissionRuleSchema.nullable(),
+})
+
+export const commissionEntryListResponseSchema = z.object({
+  month: z.string(),
+  entries: z.array(commissionEntrySchema),
+  totals: z.object({ baseCents: z.number().int(), commissionCents: z.number().int(), tipCents: z.number().int() }),
+})
+
 export const commissionErrorMessages = {
   MEMBERSHIP_NOT_FOUND: 'Vínculo não encontrado.',
   SERVICE_NOT_FOUND: 'Serviço não encontrado nesta barbearia.',
@@ -153,6 +184,7 @@ export const commissionErrorMessages = {
   INVALID_VALIDITY: 'O fim precisa ser no início da ativação ou depois dele.',
   ALREADY_ENDED: 'Esta ativação já foi encerrada.',
   END_IN_PAST: 'Encerre hoje ou numa data futura.',
+  INVALID_MONTH: monthMessage,
   CANNOT_EXTEND: 'Só dá para antecipar o fim; para estender, ative a regra de novo depois.',
 } as const
 
@@ -167,3 +199,6 @@ export type CommissionRuleResponse = z.infer<typeof commissionRuleResponseSchema
 export type CommissionActivationListResponse = z.infer<typeof commissionActivationListResponseSchema>
 export type CommissionActivationsResponse = z.infer<typeof commissionActivationsResponseSchema>
 export type CommissionActivationResponse = z.infer<typeof commissionActivationResponseSchema>
+export type CommissionEntry = z.infer<typeof commissionEntrySchema>
+export type CommissionEntryListResponse = z.infer<typeof commissionEntryListResponseSchema>
+export type CommissionEntriesQuery = z.input<typeof commissionEntriesQuerySchema>

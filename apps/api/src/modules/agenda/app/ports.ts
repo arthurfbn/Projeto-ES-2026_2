@@ -96,10 +96,26 @@ export interface OnlineCheckout {
   }): Promise<Result<{ checkoutUrl: string }, 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'>>
 }
 
+/**
+ * R19: lançar a comissão do atendimento concluído e pago. Implementada pelo módulo comissões
+ * (`createCommissionLedger`); repetir para o mesmo atendimento não lança de novo.
+ */
+export interface CommissionLedger {
+  record(input: {
+    appointmentId: string
+    barbershopId: string
+    membershipId: string
+    serviceId: string
+    startsAt: Date
+    priceCents: number
+  }): Promise<void>
+}
+
 export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
   checkout: OnlineCheckout
+  commissions: CommissionLedger
   clock: Clock
 }

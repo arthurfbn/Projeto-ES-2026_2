@@ -7,6 +7,7 @@ import {
   endCommissionActivation,
   fetchCommissionActivations,
   fetchCommissionCatalog,
+  fetchCommissionEntries,
   fetchOwnCommissionActivations,
 } from './api'
 
@@ -56,4 +57,26 @@ export function useCommissionMutations(barbershopId: MaybeRefOrGetter<string>) {
       onSettled: refresh,
     }),
   }
+}
+
+/** R21: lançamentos do mês; com `barbershopId`, a visão do gerente. */
+export function useCommissionEntries(input: {
+  membershipId: MaybeRefOrGetter<string>
+  barbershopId?: MaybeRefOrGetter<string>
+  month: MaybeRefOrGetter<string>
+}) {
+  return useQuery({
+    queryKey: computed(
+      () => ['memberships', toValue(input.membershipId), 'commission-entries', toValue(input.month), toValue(input.barbershopId) ?? 'own'] as const,
+    ),
+    queryFn: ({ signal }) =>
+      fetchCommissionEntries(
+        {
+          membershipId: toValue(input.membershipId),
+          month: toValue(input.month),
+          ...(input.barbershopId ? { barbershopId: toValue(input.barbershopId) } : {}),
+        },
+        signal,
+      ),
+  })
 }

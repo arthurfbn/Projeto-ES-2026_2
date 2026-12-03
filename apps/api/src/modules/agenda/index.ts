@@ -2,14 +2,14 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
-import type { AgendaPorts, BarberNames, BookingCatalog, OnlineCheckout } from './app/ports'
+import type { AgendaPorts, BarberNames, BookingCatalog, CommissionLedger, OnlineCheckout } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
 /** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
-export type { BookingCatalog, OnlineCheckout, ServiceOffer } from './app/ports'
+export type { BookingCatalog, CommissionLedger, OnlineCheckout, ServiceOffer } from './app/ports'
 
 /** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
 export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
@@ -25,6 +25,8 @@ export type AgendaModuleOptions = {
   users: BarberNames
   /** Do módulo pagamentos: abrir o pagamento online. Sem ele, agendar online responde "indisponível". */
   checkout?: OnlineCheckout
+  /** Do módulo comissões: lançar a comissão ao concluir (R19). */
+  commissions: CommissionLedger
 }
 
 /** Sem provedor de pagamento configurado: o online responde "indisponível" (e o agendamento é cancelado). */
@@ -36,6 +38,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     appointments: createPrismaAppointmentRepository(options.db),
     users: options.users,
     checkout: options.checkout ?? paymentUnavailable,
+    commissions: options.commissions,
     clock: options.clock,
   }
 

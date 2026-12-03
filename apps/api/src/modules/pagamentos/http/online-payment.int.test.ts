@@ -9,6 +9,7 @@ import {
 import { buildApp } from '../../../app'
 import { fixedClock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
+import { createCommissionLedger } from '../../comissoes'
 import { createAgendaModule, createAppointmentPaymentState } from '../../agenda'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
@@ -62,6 +63,7 @@ async function makeApp(options: { gateway?: PaymentGateway | null; parser?: bool
         catalog: createBookingCatalog(db),
         users,
         checkout: createOnlineCheckout({ db, clock, gateway: options.gateway ?? null }),
+        commissions: createCommissionLedger(db),
       }),
       createPaymentsModule({
         db,

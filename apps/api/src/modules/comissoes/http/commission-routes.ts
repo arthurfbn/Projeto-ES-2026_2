@@ -2,12 +2,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import { z } from 'zod'
 import {
   activateCommissionRuleRequestSchema,
+  commissionEntriesQuerySchema,
   commissionErrorMessages,
   createCommissionRuleRequestSchema,
   endCommissionActivationRequestSchema,
   type CommissionActivationListResponse,
   type CommissionActivationResponse,
   type CommissionActivationsResponse,
+  type CommissionEntryListResponse,
   type CommissionRuleListResponse,
   type CommissionRuleResponse,
 } from '@shavey/contracts'
@@ -20,6 +22,7 @@ import {
   listCatalog,
   listOwnActivations,
 } from '../app/commissions'
+import { listEntries, listOwnEntries } from '../app/entries'
 import type { CommissionPorts } from '../app/ports'
 
 type ErrorCode = keyof typeof commissionErrorMessages
@@ -43,6 +46,7 @@ const fieldOf: Partial<Record<ErrorCode, string>> = {
   INVALID_VALIDITY: 'endsOn',
   END_IN_PAST: 'endsOn',
   CANNOT_EXTEND: 'endsOn',
+  INVALID_MONTH: 'month',
 }
 
 const NOT_FOUND: ErrorCode[] = ['MEMBERSHIP_NOT_FOUND', 'RULE_NOT_FOUND', 'ACTIVATION_NOT_FOUND']
@@ -140,6 +144,37 @@ export function registerCommissionRoutes(
     const result = await endActivation(ports, { ...scope, endsOn: input.endsOn })
     if (!result.ok) return sendError(reply, result.error)
     const body: CommissionActivationResponse = { activation: result.value }
+    return reply.send(body)
+  })
+
+  // R21: lançamentos do mês de um barbeiro (gerente, na Equipe).
+  app.get('/barbershops/:barbershopId/memberships/:membershipId/commission-entries', auth, async (request, reply) => {
+    const scope = await authorizeManager(ports, membershipParams, request, reply)
+    if (!scope) return reply
+    const query = commissionEntriesQuerySchema.safeParse(request.query)
+    if (!query.success) return sendError(reply, 'INVALID_MONTH')
+
+    const result = await listEntries(ports, { ...scope, month: query.data.month })
+    if (!result.ok) return sendError(reply, result.error)
+    const body: CommissionEntryListResponse = result.value
+    return reply.send(body)
+  })
+
+  // R21: o barbeiro vê os próprios lançamentos na página do vínculo; para os demais, 404.
+  app.get('/memberships/:membershipId/commission-entries', auth, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+    const params = ownParams.safeParse(request.params)
+    if (!params.success) return sendError(reply, 'MEMBERSHIP_NOT_FOUND')
+    const query = commissionEntriesQuerySchema.safeParse(request.query)
+    if (!query.success) return sendError(reply, 'INVALID_MONTH')
+
+    const result = await listOwnEntries(ports, {
+      membershipId: params.data.membershipId,
+      userId: request.user.id,
+      month: query.data.month,
+    })
+    if (!result.ok) return sendError(reply, result.error)
+    const body: CommissionEntryListResponse = result.value
     return reply.send(body)
   })
 

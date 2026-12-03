@@ -6,10 +6,11 @@ import {
   createBookingCatalog,
   createCommissionCatalog,
 } from './modules/barbearias'
-import { createCommissionsModule } from './modules/comissoes'
+import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
 import {
   createOnlineCheckout,
   createPaymentsModule,
+  createPaymentTips,
   createStripeEventParser,
   createStripeGateway,
 } from './modules/pagamentos'
@@ -74,6 +75,7 @@ const app = await buildApp({
       catalog: createBookingCatalog(db),
       users,
       checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+      commissions: createCommissionLedger(db),
     }),
     createPaymentsModule({
       db,
@@ -87,6 +89,7 @@ const app = await buildApp({
       requireUser: identity.requireUser,
       catalog: createCommissionCatalog(db),
       users,
+      tips: createPaymentTips(db),
     }),
   ],
 })
