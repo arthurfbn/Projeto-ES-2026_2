@@ -3,7 +3,7 @@ import type { Db } from './prisma'
 /**
  * Seed da demo (spec 001 "Seed da demo"; spec 003 #44): 4 barbearias agendáveis em São Paulo,
  * 10 barbeiros (um deles em duas barbearias, sem sobreposição), 20 clientes, serviços, um turno e
- * disponibilidade. Nomes e serviços vêm da seed da disciplina de BD (docs/referencias), nas regras
+ * disponibilidade, e a comissão "Padrão 40%" para todos os barbeiros. Nomes e serviços vêm da seed da disciplina de BD (docs/referencias), nas regras
  * atuais: centavos e durações de 15 em 15 minutos. Cresce a cada fatia.
  *
  * A senha das contas vem de fora (SEED_DEMO_PASSWORD), nunca do código: o repositório é público.
@@ -136,9 +136,16 @@ export type DemoSeedResult = { created: boolean }
  * duplica). Tudo numa transação: ou a demo entra inteira, ou nada entra.
  */
 export async function seedDemo(db: Db, passwordHash: string): Promise<DemoSeedResult> {
+  const base = await seedPeopleAndShops(db, passwordHash)
+  const commissions = await seedDemoCommissions(db)
+  return { created: base || commissions }
+}
+
+/** Contas, barbearias, serviços, vínculos e disponibilidade (spec 001; spec 003 #44). */
+async function seedPeopleAndShops(db: Db, passwordHash: string): Promise<boolean> {
   const firstPerson = people[0]
-  if (!firstPerson) return { created: false }
-  if (await db.user.findUnique({ where: { email: email(firstPerson.login) } })) return { created: false }
+  if (!firstPerson) return false
+  if (await db.user.findUnique({ where: { email: email(firstPerson.login) } })) return false
 
   await db.$transaction(async (tx) => {
     const userIds = new Map<string, string>()
@@ -214,5 +221,42 @@ export async function seedDemo(db: Db, passwordHash: string): Promise<DemoSeedRe
       }
     }
   })
-  return { created: true }
+  return true
+}
+
+/** Regra de exemplo da demo: percentual geral, sem fim (R18). */
+const DEMO_RULE = { name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 } as const
+
+/**
+ * Comissão da demo (spec 003 #48, #50): cada barbearia da demo sem nenhuma regra ganha a "Padrão
+ * 40%", ativada para todos os barbeiros dela desde o início da demo. Separado do resto para que um
+ * banco já semeado (develop, produção) também receba a comissão ao rodar a seed de novo.
+ */
+async function seedDemoCommissions(db: Db): Promise<boolean> {
+  const demoShops = await db.barbershop.findMany({
+    where: {
+      name: { in: shops.map((shop) => shop.name) },
+      managers: { some: { user: { email: { endsWith: `@${DEMO_EMAIL_DOMAIN}` } } } },
+      commissionRules: { none: {} },
+    },
+    select: { id: true, memberships: { select: { id: true } } },
+  })
+  if (demoShops.length === 0) return false
+
+  await db.$transaction(async (tx) => {
+    for (const shop of demoShops) {
+      const rule = await tx.commissionRule.create({ data: { barbershopId: shop.id, ...DEMO_RULE }, select: { id: true } })
+      for (const membership of shop.memberships) {
+        await tx.commissionActivation.create({
+          data: {
+            barbershopId: shop.id,
+            ruleId: rule.id,
+            membershipId: membership.id,
+            startsOn: new Date(`${DEMO_START}T00:00:00Z`),
+          },
+        })
+      }
+    }
+  })
+  return true
 }
