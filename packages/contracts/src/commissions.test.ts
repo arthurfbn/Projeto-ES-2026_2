@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { activateCommissionRuleRequestSchema, commissionTermsSchema, createCommissionRuleRequestSchema } from './commissions'
+import {
+  activateCommissionRuleRequestSchema,
+  commissionEntriesQuerySchema,
+  commissionTermsSchema,
+  createCommissionRuleRequestSchema,
+} from './commissions'
 
 describe('commissionTermsSchema (R18; ADR-0014)', () => {
   it('percentual com até duas casas, em pontos-base', () => {
@@ -86,5 +91,14 @@ describe('activateCommissionRuleRequestSchema (R18a)', () => {
   it('recusa lista vazia e data inválida', () => {
     expect(activateCommissionRuleRequestSchema.safeParse({ membershipIds: [], startsOn: '2026-12-01' }).success).toBe(false)
     expect(activateCommissionRuleRequestSchema.safeParse({ membershipIds, startsOn: 'amanhã' }).success).toBe(false)
+  })
+})
+
+describe('commissionEntriesQuerySchema (R21)', () => {
+  it('mês opcional no formato AAAA-MM', () => {
+    expect(commissionEntriesQuerySchema.parse({})).toEqual({})
+    expect(commissionEntriesQuerySchema.parse({ month: '2026-12' })).toEqual({ month: '2026-12' })
+    expect(commissionEntriesQuerySchema.safeParse({ month: '2026-13' }).success).toBe(false)
+    expect(commissionEntriesQuerySchema.safeParse({ month: '12/2026' }).success).toBe(false)
   })
 })
