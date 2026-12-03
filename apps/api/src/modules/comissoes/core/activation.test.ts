@@ -52,6 +52,7 @@ const activation = (overrides: Partial<Activation> = {}): Activation => ({
   serviceId: null,
   startsOn: '2026-12-01',
   endsOn: null,
+  weekdays: [],
   createdAt: new Date('2026-12-01T10:00:00-03:00'),
   ...overrides,
 })
@@ -108,6 +109,49 @@ describe('effectiveActivationAt (R19; precedência do ADR-0025)', () => {
 
     expect(effectiveActivationAt({ activations: [encerrada], date: '2026-12-05', serviceId: corte })?.id).toBe('a1')
     expect(effectiveActivationAt({ activations: [encerrada], date: '2026-12-06', serviceId: corte })).toBeNull()
+  })
+})
+
+describe('effectiveActivationAt com dias da semana (#82; R19, ADR-0025)', () => {
+  // 08/12/2026 é terça; 09/12/2026, quarta; 05/12/2026, sábado; 06/12/2026, domingo.
+  const terca = '2026-12-08'
+  const quarta = '2026-12-09'
+  const padrao = activation({ id: 'padrao', startsOn: '2026-11-01' })
+  const terca50 = activation({ id: 'terca-50', startsOn: '2026-11-10', weekdays: [2] })
+
+  it('CA13e: "Terça 50%" vale às terças; nos outros dias, a "Padrão 40%"', () => {
+    const activations = [padrao, terca50]
+
+    expect(effectiveActivationAt({ activations, date: terca, serviceId: corte })?.id).toBe('terca-50')
+    expect(effectiveActivationAt({ activations, date: quarta, serviceId: corte })?.id).toBe('padrao')
+  })
+
+  it('regra sem dias da semana vale todos os dias, inclusive domingo', () => {
+    expect(effectiveActivationAt({ activations: [padrao], date: '2026-12-06', serviceId: corte })?.id).toBe('padrao')
+  })
+
+  it('regra de vários dias vale em cada um deles e em nenhum outro', () => {
+    const fimDeSemana = activation({ id: 'fds', weekdays: [0, 6] })
+
+    expect(effectiveActivationAt({ activations: [fimDeSemana], date: '2026-12-06', serviceId: corte })?.id).toBe('fds')
+    expect(effectiveActivationAt({ activations: [fimDeSemana], date: '2026-12-05', serviceId: corte })?.id).toBe('fds')
+    expect(effectiveActivationAt({ activations: [fimDeSemana], date: quarta, serviceId: corte })).toBeNull()
+  })
+
+  it('regra do serviço fora do seu dia não bloqueia a geral', () => {
+    const corteTerca = activation({ id: 'corte-terca', serviceId: corte, weekdays: [2] })
+    const activations = [padrao, corteTerca]
+
+    expect(effectiveActivationAt({ activations, date: terca, serviceId: corte })?.id).toBe('corte-terca')
+    expect(effectiveActivationAt({ activations, date: quarta, serviceId: corte })?.id).toBe('padrao')
+  })
+
+  it('no dia da semana dela, a precedência segue: a que começou por último vence', () => {
+    const novaPadrao = activation({ id: 'nova-padrao', startsOn: '2026-12-01' })
+
+    expect(effectiveActivationAt({ activations: [terca50, novaPadrao], date: terca, serviceId: corte })?.id).toBe(
+      'nova-padrao',
+    )
   })
 })
 
