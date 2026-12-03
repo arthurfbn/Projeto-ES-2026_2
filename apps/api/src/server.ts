@@ -1,5 +1,5 @@
 import { buildApp } from './app'
-import { createAgendaModule } from './modules/agenda'
+import { createAgendaModule, createAppointmentPaymentState } from './modules/agenda'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -7,6 +7,12 @@ import {
   createCommissionCatalog,
 } from './modules/barbearias'
 import { createCommissionsModule } from './modules/comissoes'
+import {
+  createOnlineCheckout,
+  createPaymentsModule,
+  createStripeEventParser,
+  createStripeGateway,
+} from './modules/pagamentos'
 import { createIdentityModule, createUserDirectory } from './modules/identidade'
 import { systemClock } from './shared/clock'
 import { loadConfig } from './shared/config'
@@ -44,6 +50,8 @@ if (config.sentryDsn) {
 
 const identity = createIdentityModule({ db, clock: systemClock, profiles: createBarbershopProfilesQuery(db) })
 const users = createUserDirectory(db)
+// Stripe de teste (ADR-0007): sem as chaves, o pagamento online responde "indisponível".
+const paymentGateway = config.stripe ? createStripeGateway(config.stripe.secretKey) : null
 
 const app = await buildApp({
   probe: createPrismaDatabaseProbe(db),
@@ -65,6 +73,13 @@ const app = await buildApp({
       requireUser: identity.requireUser,
       catalog: createBookingCatalog(db),
       users,
+      checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+    }),
+    createPaymentsModule({
+      db,
+      clock: systemClock,
+      parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
+      appointments: createAppointmentPaymentState(db),
     }),
     createCommissionsModule({
       db,

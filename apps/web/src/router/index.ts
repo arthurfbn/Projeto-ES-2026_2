@@ -54,6 +54,13 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        // Volta do pagamento online (R17): mostra "processando" até o webhook confirmar.
+        path: '/pagamento/concluido',
+        name: 'payment-return',
+        component: () => import('@/features/pagamentos/pages/PaymentReturnPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         path: '/vinculos/:membershipId',
         name: 'membership',
         component: () => import('@/features/barbearias/pages/MembershipPage.vue'),
