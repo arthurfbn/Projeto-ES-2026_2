@@ -12,6 +12,8 @@ export type Activation = {
   serviceId: string | null
   startsOn: string
   endsOn: string | null
+  /** #82: dias da semana da regra (0 = domingo … 6 = sábado); vazio = todos os dias. */
+  weekdays: readonly number[]
   /** Desempata duas ativações do mesmo escopo que começam no mesmo dia. */
   createdAt: Date
 }
@@ -46,11 +48,17 @@ export function activationStatus(activation: Pick<Activation, 'startsOn' | 'ends
   return 'active'
 }
 
+/** Dia da semana de uma data de calendário (a conta em UTC não depende do fuso). */
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
+
 const coversDate = (activation: Activation, date: string) =>
-  activation.startsOn <= date && (activation.endsOn === null || activation.endsOn >= date)
+  activation.startsOn <= date &&
+  (activation.endsOn === null || activation.endsOn >= date) &&
+  (activation.weekdays.length === 0 || activation.weekdays.includes(weekdayOf(date)))
 
 /**
- * R19 (ADR-0025): qual ativação vale para um atendimento. Nesta ordem: só as que cobrem a data; a do
+ * R19 (ADR-0025): qual ativação vale para um atendimento. Nesta ordem: só as que cobrem a data e o seu
+ * dia da semana (#82); a do
  * **escopo do serviço** antes da **geral**; no mesmo escopo, a que **começou por último** (empate no
  * início: a criada por último). Nenhuma = lançamento "sem regra".
  */

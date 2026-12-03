@@ -14,6 +14,7 @@ const ruleSelect = {
   fixedCents: true,
   tiers: true,
   durationDays: true,
+  weekdays: true,
 } satisfies Prisma.CommissionRuleSelect
 
 const activationSelect = {
@@ -47,6 +48,7 @@ const toRule = (row: RuleRow): RuleRecord => ({
   serviceId: row.serviceId,
   terms: toTerms(row),
   durationDays: row.durationDays,
+  weekdays: row.weekdays,
 })
 
 const toActivation = (row: ActivationRow): ActivationRecord => ({
@@ -55,6 +57,7 @@ const toActivation = (row: ActivationRow): ActivationRecord => ({
   serviceId: row.rule.serviceId,
   startsOn: toDate(row.startsOn),
   endsOn: row.endsOn ? toDate(row.endsOn) : null,
+  weekdays: row.rule.weekdays,
   createdAt: row.createdAt,
   rule: toRule(row.rule),
 })
@@ -83,6 +86,7 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
           name: rule.name,
           serviceId: rule.serviceId,
           durationDays: rule.durationDays,
+          weekdays: rule.weekdays,
           kind: terms.kind,
           percentageBp: terms.kind === 'percentage' ? terms.percentageBp : null,
           fixedCents: terms.kind === 'fixed' ? terms.fixedCents : null,

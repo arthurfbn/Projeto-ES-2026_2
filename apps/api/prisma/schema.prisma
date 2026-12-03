@@ -395,6 +395,8 @@ model CommissionRule {
   tiers        Json?
   /// Quantos dias cada ativação dura; nulo = sem fim.
   durationDays Int?           @map("duration_days")
+  /// Dias da semana em que vale (0 = domingo … 6 = sábado), em ordem; vazio = todos os dias (#82).
+  weekdays     Int[]          @default([])
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 

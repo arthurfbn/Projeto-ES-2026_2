@@ -69,13 +69,35 @@ describe('checkRuleTerms (R18)', () => {
 
 describe('planCatalogRule (R18; ADR-0025: catálogo da barbearia)', () => {
   const plan = (overrides: Partial<Parameters<typeof planCatalogRule>[0]> = {}) =>
-    planCatalogRule({ name: 'Padrão 40%', terms: percent40, serviceId: null, durationDays: null, ...overrides })
+    planCatalogRule({
+      name: 'Padrão 40%',
+      terms: percent40,
+      serviceId: null,
+      durationDays: null,
+      weekdays: [],
+      ...overrides,
+    })
 
   it('regra geral sem fim entra no catálogo com o nome limpo', () => {
     expect(plan({ name: '  Padrão 40%  ' })).toEqual({
       ok: true,
-      value: { name: 'Padrão 40%', terms: percent40, serviceId: null, durationDays: null },
+      value: { name: 'Padrão 40%', terms: percent40, serviceId: null, durationDays: null, weekdays: [] },
     })
+  })
+
+  it('#82: dias da semana opcionais (0 = domingo … 6 = sábado), guardados em ordem e sem repetição', () => {
+    expect(plan({ name: 'Terça 50%', weekdays: [2] })).toMatchObject({ ok: true, value: { weekdays: [2] } })
+    expect(plan({ weekdays: [6, 0, 6] })).toMatchObject({ ok: true, value: { weekdays: [0, 6] } })
+  })
+
+  it('#82: os sete dias marcados equivalem a todos os dias (lista vazia)', () => {
+    expect(plan({ weekdays: [0, 1, 2, 3, 4, 5, 6] })).toMatchObject({ ok: true, value: { weekdays: [] } })
+  })
+
+  it('#82: dia da semana fora de 0–6 não vale', () => {
+    expect(plan({ weekdays: [7] })).toEqual({ ok: false, error: 'INVALID_WEEKDAYS' })
+    expect(plan({ weekdays: [-1] })).toEqual({ ok: false, error: 'INVALID_WEEKDAYS' })
+    expect(plan({ weekdays: [1.5] })).toEqual({ ok: false, error: 'INVALID_WEEKDAYS' })
   })
 
   it('regra de período guarda a duração em dias, e por serviço guarda o serviço', () => {

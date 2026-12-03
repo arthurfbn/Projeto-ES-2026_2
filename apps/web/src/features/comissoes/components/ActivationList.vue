@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommissionActivation } from '@shavey/contracts'
-import { describePeriod, describeScope, describeTerms, statusLabel } from '../format'
+import { describePeriod, describeScope, describeTerms, describeWeekdays, statusLabel } from '../format'
 
 /** Ativações de comissão de um barbeiro (R18a). O gerente recebe ações por ativação pelo slot `actions`. */
 defineProps<{ activations: CommissionActivation[] }>()
@@ -29,7 +29,11 @@ defineProps<{ activations: CommissionActivation[] }>()
           class="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground"
         >Vale hoje</span>
       </div>
-      <span class="text-sm">{{ describeTerms(activation.rule.terms) }} · {{ describeScope(activation.rule) }}</span>
+      <span class="text-sm">
+        {{ describeTerms(activation.rule.terms) }} · {{ describeScope(activation.rule) }}<template
+          v-if="activation.rule.weekdays.length > 0"
+        > · {{ describeWeekdays(activation.rule) }}</template>
+      </span>
       <span class="text-sm text-muted-foreground">{{ describePeriod(activation) }}</span>
       <slot
         name="actions"

@@ -30,6 +30,8 @@ export type RuleRecord = {
   serviceId: string | null
   terms: RuleTerms
   durationDays: number | null
+  /** #82: em ordem; vazio = todos os dias. */
+  weekdays: number[]
 }
 
 export type ActivationRecord = Activation & { membershipId: string; rule: RuleRecord }
