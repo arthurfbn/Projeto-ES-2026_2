@@ -50,3 +50,13 @@ export function planCommissionEntry(input: {
     commissionCents: commissionFor(winner.rule.terms, input.baseCents, monthToDateCents),
   }
 }
+
+/** Mês (AAAA-MM) de uma data de calendário. */
+export const monthOf = (date: string) => date.slice(0, 7)
+
+/** Dias de um mês como intervalo [fromDay, toDay), em datas de calendário (AAAA-MM-DD). */
+export function monthBounds(month: string): { fromDay: string; toDay: string } {
+  const [year = 0, monthNumber = 1] = month.split('-').map(Number)
+  const next = monthNumber === 12 ? `${year + 1}-01` : `${year}-${String(monthNumber + 1).padStart(2, '0')}`
+  return { fromDay: `${month}-01`, toDay: `${next}-01` }
+}

@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { commissionTierSchema } from '@shavey/contracts'
 import type { Prisma } from '../../../generated/prisma/client'
 import type { Db } from '../../../shared/db/prisma'
-import type { ActivationRecord, CommissionRepository, RuleRecord } from '../app/ports'
+import type { ActivationRecord, CommissionRepository, EntryRecord, RuleRecord } from '../app/ports'
 import type { RuleTerms } from '../core/catalog-rule'
+import { monthBounds, monthOf } from '../core/commission-entry'
 
 const ruleSelect = {
   id: true,
@@ -26,6 +27,17 @@ const activationSelect = {
   rule: { select: ruleSelect },
 } satisfies Prisma.CommissionActivationSelect
 
+const entrySelect = {
+  id: true,
+  appointmentId: true,
+  serviceId: true,
+  attendedOn: true,
+  baseCents: true,
+  commissionCents: true,
+  rule: { select: ruleSelect },
+} satisfies Prisma.CommissionEntrySelect
+
+type EntryRow = Prisma.CommissionEntryGetPayload<{ select: typeof entrySelect }>
 type RuleRow = Prisma.CommissionRuleGetPayload<{ select: typeof ruleSelect }>
 type ActivationRow = Prisma.CommissionActivationGetPayload<{ select: typeof activationSelect }>
 
@@ -60,6 +72,16 @@ const toActivation = (row: ActivationRow): ActivationRecord => ({
   weekdays: row.rule.weekdays,
   createdAt: row.createdAt,
   rule: toRule(row.rule),
+})
+
+const toEntry = (row: EntryRow): EntryRecord => ({
+  id: row.id,
+  appointmentId: row.appointmentId,
+  serviceId: row.serviceId,
+  attendedOn: toDate(row.attendedOn),
+  baseCents: row.baseCents,
+  commissionCents: row.commissionCents,
+  rule: row.rule ? toRule(row.rule) : null,
 })
 
 export function createPrismaCommissionRepository(db: Db): CommissionRepository {
@@ -127,6 +149,58 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
         data.map((activation) => db.commissionActivation.create({ data: activation, select: activationSelect })),
       )
       return rows.map(toActivation)
+    },
+
+    async recordEntry({ plan, ...appointment }) {
+      const month = monthBounds(monthOf(appointment.attendedOn))
+      await db.$transaction(async (tx) => {
+        // Um lançamento por vez para o mesmo barbeiro: a escalonada depende do faturamento lançado antes.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${appointment.membershipId}))`
+        const existing = await tx.commissionEntry.findUnique({
+          where: { appointmentId: appointment.appointmentId },
+          select: { id: true },
+        })
+        if (existing) return
+
+        const inMonth = {
+          membershipId: appointment.membershipId,
+          attendedOn: { gte: fromDate(month.fromDay), lt: fromDate(month.toDay) },
+        }
+        const [all, ofService] = await Promise.all([
+          tx.commissionEntry.aggregate({ where: inMonth, _sum: { baseCents: true } }),
+          tx.commissionEntry.aggregate({
+            where: { ...inMonth, serviceId: appointment.serviceId },
+            _sum: { baseCents: true },
+          }),
+        ])
+        const decided = plan({
+          allServicesCents: all._sum.baseCents ?? 0,
+          serviceCents: ofService._sum.baseCents ?? 0,
+        })
+
+        await tx.commissionEntry.create({
+          data: {
+            barbershopId: appointment.barbershopId,
+            appointmentId: appointment.appointmentId,
+            membershipId: appointment.membershipId,
+            serviceId: appointment.serviceId,
+            attendedOn: fromDate(appointment.attendedOn),
+            baseCents: appointment.baseCents,
+            commissionCents: decided.commissionCents,
+            ruleId: decided.ruleId,
+            activationId: decided.activationId,
+          },
+        })
+      })
+    },
+
+    async listEntries({ membershipId, fromDay, toDay }) {
+      const rows = await db.commissionEntry.findMany({
+        where: { membershipId, attendedOn: { gte: fromDate(fromDay), lt: fromDate(toDay) } },
+        select: entrySelect,
+        orderBy: [{ attendedOn: 'desc' }, { createdAt: 'desc' }],
+      })
+      return rows.map(toEntry)
     },
 
     async endActivation({ activationId, endsOn }) {

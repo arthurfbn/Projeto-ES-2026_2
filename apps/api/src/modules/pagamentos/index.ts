@@ -10,6 +10,8 @@ import { registerWebhookRoutes } from './http/webhook-routes'
 export type { AppointmentPaymentState, PaymentEventParser, PaymentGateway } from './app/ports'
 export { createStripeEventParser } from './adapters/stripe-event-parser'
 export { createStripeGateway } from './adapters/stripe-gateway'
+/** Gorjeta paga por atendimento, para os lançamentos de comissão (R21). */
+export { createPrismaPaymentTips as createPaymentTips } from './adapters/prisma-payment-tips'
 
 /**
  * Abrir o pagamento online de um agendamento, para o módulo agenda (porta `OnlineCheckout` dele).

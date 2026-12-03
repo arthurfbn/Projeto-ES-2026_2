@@ -18,6 +18,7 @@ import {
   createCommissionCatalog,
 } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
+import { createPaymentTips } from '../../pagamentos'
 import { createCommissionsModule } from '../index'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -41,7 +42,14 @@ async function makeApp(clock: Clock = december) {
     modules: [
       identity,
       createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
-      createCommissionsModule({ db, clock, requireUser: identity.requireUser, catalog: createCommissionCatalog(db), users }),
+      createCommissionsModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createCommissionCatalog(db),
+        users,
+        tips: createPaymentTips(db),
+      }),
     ],
   })
 }

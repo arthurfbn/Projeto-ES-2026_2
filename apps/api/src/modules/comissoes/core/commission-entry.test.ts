@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Activation } from './activation'
 import type { RuleTerms } from './catalog-rule'
-import { planCommissionEntry } from './commission-entry'
+import { monthBounds, monthOf, planCommissionEntry } from './commission-entry'
 
 const corte = '11111111-1111-4111-8111-111111111111'
 const barba = '22222222-2222-4222-8222-222222222222'
@@ -47,7 +47,7 @@ describe('planCommissionEntry (R19, R20; ADR-0014, ADR-0025)', () => {
   })
 
   it('CA15: escalonada geral usa o faturamento do mês em todos os serviços (R$ 2.900 + R$ 200 → R$ 90)', () => {
-    const tiers = { kind: 'tiered', tiers: [{ upToCents: 300000, percentageBp: 4000 }, { upToCents: null, percentageBp: 5000 }] } as const
+    const tiers = { kind: 'tiered', tiers: [{ upToCents: 300000, percentageBp: 4000 }, { upToCents: null, percentageBp: 5000 }] } satisfies RuleTerms
     const activations = [activation('escalonada', tiers)]
 
     expect(
@@ -62,7 +62,7 @@ describe('planCommissionEntry (R19, R20; ADR-0014, ADR-0025)', () => {
   })
 
   it('CA15: escalonada por serviço usa só o faturamento daquele serviço no mês', () => {
-    const tiers = { kind: 'tiered', tiers: [{ upToCents: 10000, percentageBp: 4000 }, { upToCents: null, percentageBp: 5000 }] } as const
+    const tiers = { kind: 'tiered', tiers: [{ upToCents: 10000, percentageBp: 4000 }, { upToCents: null, percentageBp: 5000 }] } satisfies RuleTerms
     const activations = [activation('corte', tiers, { serviceId: corte })]
 
     expect(
@@ -98,5 +98,16 @@ describe('planCommissionEntry (R19, R20; ADR-0014, ADR-0025)', () => {
 
     expect(on('2026-12-08')).toMatchObject({ activationId: 'terca', commissionCents: 2500 })
     expect(on('2026-12-09')).toMatchObject({ activationId: 'padrao', commissionCents: 2000 })
+  })
+})
+
+describe('monthBounds (R21: lançamentos do mês)', () => {
+  it('do primeiro dia do mês ao primeiro do seguinte, virando o ano', () => {
+    expect(monthBounds('2026-12')).toEqual({ fromDay: '2026-12-01', toDay: '2027-01-01' })
+    expect(monthBounds('2027-02')).toEqual({ fromDay: '2027-02-01', toDay: '2027-03-01' })
+  })
+
+  it('o mês de uma data é o seu AAAA-MM', () => {
+    expect(monthOf('2026-12-31')).toBe('2026-12')
   })
 })

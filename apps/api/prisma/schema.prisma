@@ -112,6 +112,7 @@ model BarberMembership {
   availabilities        BarberAvailability[]
   appointments          Appointment[]
   commissionActivations CommissionActivation[]
+  commissionEntries     CommissionEntry[]
 
   @@unique([barbershopId, userId])
   @@unique([id, barbershopId])
@@ -132,9 +133,10 @@ model Service {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  barberServices  BarberService[]
-  appointments    Appointment[]
-  commissionRules CommissionRule[]
+  barberServices    BarberService[]
+  appointments      Appointment[]
+  commissionRules   CommissionRule[]
+  commissionEntries CommissionEntry[]
 
   @@unique([id, barbershopId])
   @@index([barbershopId])
@@ -287,6 +289,7 @@ model Appointment {
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
   payments        Payment[]
+  commissionEntry CommissionEntry?
 
   @@unique([id, barbershopId])
   @@index([barberUserId, startsAt])
@@ -388,6 +391,7 @@ model CommissionRule {
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
   activations CommissionActivation[]
+  entries     CommissionEntry[]
 
   @@unique([id, barbershopId])
   @@index([barbershopId, createdAt])
@@ -409,9 +413,37 @@ model CommissionActivation {
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
 
+  entries CommissionEntry[]
+
   @@index([membershipId, startsOn])
   @@index([ruleId])
   @@map("commission_activations")
+}
+
+/// Lançamento de comissão (R19, R20): nasce uma vez por atendimento concluído e pago, com a regra e a
+/// ativação aplicadas e a base (preço congelado, sem gorjeta). Regra nula = "sem regra", valor zero.
+/// Não é editado: ativar uma regra depois não recalcula o passado.
+model CommissionEntry {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String                @map("barbershop_id") @db.Uuid
+  appointmentId   String                @unique @map("appointment_id") @db.Uuid
+  appointment     Appointment           @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  membershipId    String                @map("membership_id") @db.Uuid
+  membership      BarberMembership      @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  serviceId       String                @map("service_id") @db.Uuid
+  service         Service               @relation(fields: [serviceId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  /// Dia do atendimento no calendário de São Paulo: define a regra e o mês do faturamento.
+  attendedOn      DateTime              @map("attended_on") @db.Date
+  baseCents       Int                   @map("base_cents")
+  commissionCents Int                   @map("commission_cents")
+  ruleId          String?               @map("rule_id") @db.Uuid
+  rule            CommissionRule?       @relation(fields: [ruleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  activationId    String?               @map("activation_id") @db.Uuid
+  activation      CommissionActivation? @relation(fields: [activationId], references: [id], onDelete: Restrict)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([membershipId, attendedOn])
+  @@map("commission_entries")
 }
 
 /// Evento de webhook do provedor de pagamento já processado (ADR-0007, ADR-0017): o par
