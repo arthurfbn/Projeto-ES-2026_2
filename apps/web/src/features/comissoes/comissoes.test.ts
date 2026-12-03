@@ -11,6 +11,7 @@ import type {
 } from '@shavey/contracts'
 import { todaySaoPaulo } from '@/lib/dates'
 import { renderRoute, settle, waitUntil } from '@/test/render'
+import { describeWeekdays } from './format'
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -63,6 +64,7 @@ const padrao: CommissionRule = {
   service: null,
   terms: { kind: 'percentage', percentageBp: 4000 },
   durationDays: null,
+  weekdays: [],
 }
 const fimDeAno: CommissionRule = {
   id: '8b2c3d4e-5f6a-4b7c-8d8e-0f1a2b3c4d5e',
@@ -70,6 +72,15 @@ const fimDeAno: CommissionRule = {
   service: null,
   terms: { kind: 'percentage', percentageBp: 5000 },
   durationDays: 31,
+  weekdays: [],
+}
+const terca: CommissionRule = {
+  id: '0d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6b',
+  name: 'Terça 50%',
+  service: null,
+  terms: { kind: 'percentage', percentageBp: 5000 },
+  durationDays: null,
+  weekdays: [2],
 }
 const doCorte: CommissionRule = {
   id: '9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f',
@@ -77,6 +88,7 @@ const doCorte: CommissionRule = {
   service: { id: corteId, name: 'Corte' },
   terms: { kind: 'fixed', fixedCents: 1500 },
   durationDays: null,
+  weekdays: [],
 }
 const activationIds = {
   fimDeAno: '1d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f60',
@@ -192,6 +204,42 @@ describe('catálogo de comissões (R18; ADR-0025)', () => {
     expect(catalog).toContain('Corte')
   })
 
+  it('#82: mostra os dias da semana da regra; sem dias, vale todos os dias', async () => {
+    managerApi({ rules: [padrao, terca] })
+    const wrapper = await openShop()
+    await waitUntil(() => wrapper.find('[data-testid="commission-catalog"]').exists())
+
+    const catalog = wrapper.get('[data-testid="commission-catalog"]').text()
+    expect(catalog).toContain('Todos os serviços · Sem fim · Todos os dias')
+    expect(catalog).toContain('Todos os serviços · Sem fim · Só terça')
+  })
+
+  it('#82: cria regra só para terça e sábado', async () => {
+    const calls = managerApi()
+    const wrapper = await openShop()
+
+    await input(wrapper, 'Nome da regra').setValue('Dias fracos 50%')
+    await input(wrapper, 'Percentual (%)').setValue('50')
+    await input(wrapper, 'Sábado').setValue(true)
+    await input(wrapper, 'Terça').setValue(true)
+    await wrapper.get('form[aria-label="Nova regra de comissão"]').trigger('submit')
+    await waitUntil(() => wrapper.text().includes('criada'))
+
+    expect(calls).toEqual([
+      {
+        action: 'create',
+        body: {
+          name: 'Dias fracos 50%',
+          kind: 'percentage',
+          percentageBp: 5000,
+          serviceId: null,
+          durationDays: null,
+          weekdays: [2, 6],
+        },
+      },
+    ])
+  })
+
   it('cria regra percentual com duas casas e duração em dias', async () => {
     const calls = managerApi()
     const wrapper = await openShop()
@@ -207,7 +255,14 @@ describe('catálogo de comissões (R18; ADR-0025)', () => {
     expect(calls).toEqual([
       {
         action: 'create',
-        body: { name: 'Fim de ano 50%', kind: 'percentage', percentageBp: 4250, serviceId: null, durationDays: 31 },
+        body: {
+          name: 'Fim de ano 50%',
+          kind: 'percentage',
+          percentageBp: 4250,
+          serviceId: null,
+          durationDays: 31,
+          weekdays: [],
+        },
       },
     ])
   })
@@ -334,5 +389,14 @@ describe('barbeiro vê a própria comissão na página do vínculo', () => {
     expect(section.text()).toContain('Padrão 40%')
     expect(section.text()).toContain('Vale hoje')
     expect(section.findAll('button')).toHaveLength(0)
+  })
+})
+
+describe('describeWeekdays (#82)', () => {
+  it('a semana começa na segunda e o domingo fica por último', () => {
+    expect(describeWeekdays({ weekdays: [] })).toBe('Todos os dias')
+    expect(describeWeekdays({ weekdays: [0] })).toBe('Só domingo')
+    expect(describeWeekdays({ weekdays: [0, 6] })).toBe('Sábado e domingo')
+    expect(describeWeekdays({ weekdays: [1, 3, 5] })).toBe('Segunda, quarta e sexta')
   })
 })

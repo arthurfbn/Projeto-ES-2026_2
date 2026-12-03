@@ -4,7 +4,7 @@ import type { CommissionRule } from '@shavey/contracts'
 import { useMemberships } from '@/features/barbearias/queries'
 import { formErrorsFrom } from '@/features/conta/form-errors'
 import { todaySaoPaulo } from '@/lib/dates'
-import { describeDuration, describeScope, describeTerms } from '../format'
+import { describeDuration, describeScope, describeTerms, describeWeekdays } from '../format'
 import { useCommissionCatalog, useCommissionMutations } from '../queries'
 import CommissionRuleForm from './CommissionRuleForm.vue'
 
@@ -111,7 +111,7 @@ const smallButton =
               <span class="font-semibold">{{ rule.name }}</span>
               <span class="text-sm">{{ describeTerms(rule.terms) }}</span>
               <span class="text-sm text-muted-foreground">
-                {{ describeScope(rule) }} · {{ describeDuration(rule) }}
+                {{ describeScope(rule) }} · {{ describeDuration(rule) }} · {{ describeWeekdays(rule) }}
               </span>
             </div>
             <button

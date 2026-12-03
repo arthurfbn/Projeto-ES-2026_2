@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from 'vue'
-import { createCommissionRuleRequestSchema, fieldErrors, type CreateCommissionRuleRequest } from '@shavey/contracts'
+import {
+  createCommissionRuleRequestSchema,
+  fieldErrors,
+  WEEKDAYS,
+  type CreateCommissionRuleRequest,
+} from '@shavey/contracts'
 import TextField from '@/components/TextField.vue'
 import { useServices } from '@/features/barbearias/queries'
 import { formErrorsFrom, type FormErrors } from '@/features/conta/form-errors'
 import { parseMoneyToCents } from '@/lib/money'
-import { parsePercentToBp } from '../format'
+import { parsePercentToBp, WEEK_ORDER } from '../format'
 
 /**
- * Nova regra no catálogo da barbearia (R18; ADR-0025): nome, tipo, escopo e duração. A regra não é
- * editada depois; para mudar, cria-se outra.
+ * Nova regra no catálogo da barbearia (R18; ADR-0025): nome, tipo, escopo, duração e dias da semana
+ * (#82). A regra não é editada depois; para mudar, cria-se outra.
  */
 const props = defineProps<{ barbershopId: string; save: (input: CreateCommissionRuleRequest) => Promise<unknown> }>()
 
 const { data: services } = useServices(() => props.barbershopId)
 const activeServices = computed(() => (services.value ?? []).filter((service) => service.isActive))
 
-const ids = { scope: useId(), duration: useId() }
+const ids = { scope: useId(), duration: useId(), weekday: useId() }
 const kinds = [
   { value: 'percentage', label: 'Percentual' },
   { value: 'fixed', label: 'Valor fixo' },
@@ -36,6 +41,7 @@ const blank = () => ({
   ],
   hasDuration: false,
   durationDays: '',
+  weekdays: [] as number[],
 })
 const form = reactive(blank())
 const errors = ref<FormErrors>({ fields: {} })
@@ -48,6 +54,7 @@ function toRequest(): CreateCommissionRuleRequest {
     name: form.name,
     serviceId: form.serviceId || null,
     durationDays: form.hasDuration ? Number(form.durationDays.trim() || Number.NaN) : null,
+    weekdays: [...form.weekdays].sort((a, b) => a - b),
   }
   if (form.kind === 'percentage') return { ...base, kind: 'percentage', percentageBp: parsePercentToBp(form.percent) }
   if (form.kind === 'fixed') return { ...base, kind: 'fixed', fixedCents: parseMoneyToCents(form.fixed) }
@@ -264,6 +271,41 @@ const smallButton =
       placeholder="31"
       :error="errors.fields.durationDays"
     />
+
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-1 text-sm font-semibold">
+        Dias da semana
+      </legend>
+      <p class="text-sm text-muted-foreground">
+        Sem marcar, vale todos os dias. Marcando, a regra só vale nesses dias, ex.: “Terça 50%” para um dia fraco;
+        nos outros, segue a comissão de sempre.
+      </p>
+      <div class="grid grid-cols-4 gap-2 sm:grid-cols-7">
+        <div
+          v-for="day in WEEK_ORDER"
+          :key="day"
+          class="relative"
+        >
+          <input
+            :id="`${ids.weekday}-${day}`"
+            v-model="form.weekdays"
+            type="checkbox"
+            :value="day"
+            class="peer sr-only"
+          >
+          <label
+            :for="`${ids.weekday}-${day}`"
+            class="flex h-11 cursor-pointer items-center justify-center rounded-md border border-input px-1 text-sm font-semibold peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+          >{{ WEEKDAYS[day] }}</label>
+        </div>
+      </div>
+      <p
+        v-if="errors.fields.weekdays"
+        class="text-sm text-destructive"
+      >
+        {{ errors.fields.weekdays }}
+      </p>
+    </fieldset>
 
     <p
       v-if="errors.general"

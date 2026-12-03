@@ -1,4 +1,10 @@
-import type { CommissionActivation, CommissionActivationStatus, CommissionRule, CommissionTerms } from '@shavey/contracts'
+import {
+  WEEKDAYS,
+  type CommissionActivation,
+  type CommissionActivationStatus,
+  type CommissionRule,
+  type CommissionTerms,
+} from '@shavey/contracts'
 import { formatIsoDate } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 
@@ -37,6 +43,20 @@ export const describeScope = (rule: Pick<CommissionRule, 'service'>) =>
 /** "Sem fim" ou "31 dias". */
 export const describeDuration = (rule: Pick<CommissionRule, 'durationDays'>) =>
   rule.durationDays === null ? 'Sem fim' : `${rule.durationDays} ${rule.durationDays === 1 ? 'dia' : 'dias'}`
+
+/** Semana começando na segunda (0 = domingo, como no contrato, fica por último). */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+
+/** #82: "Todos os dias", "Só terça" ou "Terça e sábado" (a semana começa na segunda). */
+export function describeWeekdays(rule: Pick<CommissionRule, 'weekdays'>): string {
+  const names = WEEK_ORDER.filter((day) => rule.weekdays.includes(day)).map((day, index) => {
+    const name = WEEKDAYS[day]
+    return index === 0 ? name : name.toLowerCase()
+  })
+  if (names.length === 0) return 'Todos os dias'
+  if (names.length === 1) return `Só ${names[0]?.toLowerCase()}`
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`
+}
 
 /** "Desde 01/12/2026" ou "01/12/2026 a 31/12/2026". */
 export function describePeriod(activation: Pick<CommissionActivation, 'startsOn' | 'endsOn'>): string {
