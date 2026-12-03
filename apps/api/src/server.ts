@@ -1,12 +1,18 @@
 import { buildApp } from './app'
 import { createAgendaModule, createAppointmentPaymentState } from './modules/agenda'
 import {
+  createBarbershopProfilesQuery,
+  createBarbershopsModule,
+  createBookingCatalog,
+  createCommissionCatalog,
+} from './modules/barbearias'
+import { createCommissionsModule } from './modules/comissoes'
+import {
   createOnlineCheckout,
   createPaymentsModule,
   createStripeEventParser,
   createStripeGateway,
 } from './modules/pagamentos'
-import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from './modules/barbearias'
 import { createIdentityModule, createUserDirectory } from './modules/identidade'
 import { systemClock } from './shared/clock'
 import { loadConfig } from './shared/config'
@@ -74,6 +80,13 @@ const app = await buildApp({
       clock: systemClock,
       parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
       appointments: createAppointmentPaymentState(db),
+    }),
+    createCommissionsModule({
+      db,
+      clock: systemClock,
+      requireUser: identity.requireUser,
+      catalog: createCommissionCatalog(db),
+      users,
     }),
   ],
 })

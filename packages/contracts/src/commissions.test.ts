@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commissionTermsSchema } from './commissions'
+import { activateCommissionRuleRequestSchema, commissionTermsSchema, createCommissionRuleRequestSchema } from './commissions'
 
 describe('commissionTermsSchema (R18; ADR-0014)', () => {
   it('percentual com até duas casas, em pontos-base', () => {
@@ -35,5 +35,49 @@ describe('commissionTermsSchema (R18; ADR-0014)', () => {
 
   it('recusa campos de outro tipo', () => {
     expect(commissionTermsSchema.safeParse({ kind: 'fixed', fixedCents: 1500, percentageBp: 10 }).success).toBe(false)
+  })
+})
+
+describe('createCommissionRuleRequestSchema (R18; catálogo)', () => {
+  const valid = { name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }
+
+  it('regra geral sem fim: serviço e duração assumem null', () => {
+    expect(createCommissionRuleRequestSchema.parse(valid)).toEqual({
+      name: 'Padrão 40%',
+      kind: 'percentage',
+      percentageBp: 4000,
+      serviceId: null,
+      durationDays: null,
+    })
+  })
+
+  it('regra de período guarda a duração em dias', () => {
+    expect(createCommissionRuleRequestSchema.parse({ ...valid, durationDays: 31 }).durationDays).toBe(31)
+  })
+
+  it.each([
+    ['nome vazio', { name: '  ' }],
+    ['duração zero', { durationDays: 0 }],
+    ['duração fracionada', { durationDays: 1.5 }],
+    ['campo de outro tipo', { kind: 'fixed', fixedCents: 100, percentageBp: 10 }],
+    ['campo desconhecido', { hack: 1 }],
+  ])('recusa %s', (_caso, change) => {
+    expect(createCommissionRuleRequestSchema.safeParse({ ...valid, ...change }).success).toBe(false)
+  })
+})
+
+describe('activateCommissionRuleRequestSchema (R18a)', () => {
+  const membershipIds = ['3e9f0a1b-2c3d-4e4f-9a5b-6c7d8e9f0a1b', '4f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c']
+
+  it('ativa para um ou vários barbeiros, a partir de uma data', () => {
+    expect(activateCommissionRuleRequestSchema.parse({ membershipIds, startsOn: '2026-12-01' })).toEqual({
+      membershipIds,
+      startsOn: '2026-12-01',
+    })
+  })
+
+  it('recusa lista vazia e data inválida', () => {
+    expect(activateCommissionRuleRequestSchema.safeParse({ membershipIds: [], startsOn: '2026-12-01' }).success).toBe(false)
+    expect(activateCommissionRuleRequestSchema.safeParse({ membershipIds, startsOn: 'amanhã' }).success).toBe(false)
   })
 })

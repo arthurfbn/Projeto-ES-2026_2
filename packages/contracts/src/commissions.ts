@@ -50,3 +50,111 @@ export const commissionTermsSchema = z.discriminatedUnion('kind', [
 
 export type CommissionTier = z.infer<typeof commissionTierSchema>
 export type CommissionTerms = z.infer<typeof commissionTermsSchema>
+
+/**
+ * Catálogo e ativações (R18, R18a; ADR-0025). A regra fica no catálogo da barbearia e é **ativada**
+ * para um ou vários barbeiros; datas em São Paulo (AAAA-MM-DD, inclusivas).
+ */
+
+const dateSchema = z.iso.date('Informe uma data válida.')
+const nameSchema = z.string().trim().min(1, 'Dê um nome à regra.').max(60, 'Nome longo demais.')
+const durationMessage = 'A duração é em dias inteiros, a partir de 1.'
+
+/** POST /barbershops/:barbershopId/commission-rules (só gerente). */
+export const createCommissionRuleRequestSchema = z.intersection(
+  z
+    .object({
+      name: nameSchema,
+      /** null = geral (todos os serviços). */
+      serviceId: z.uuid().nullable().default(null),
+      /** null = sem fim; senão, quantos dias cada ativação dura. */
+      durationDays: z
+        .number()
+        .refine((value) => Number.isInteger(value) && value >= 1, durationMessage)
+        .nullable()
+        .default(null),
+    })
+    .strict(),
+  commissionTermsSchema,
+)
+
+/** POST …/commission-rules/:ruleId/activations: aplica a regra a um ou vários barbeiros de uma vez. */
+export const activateCommissionRuleRequestSchema = z
+  .object({
+    membershipIds: z.array(z.uuid()).min(1, 'Escolha ao menos um barbeiro.').max(50, 'Barbeiros demais de uma vez.'),
+    startsOn: dateSchema,
+  })
+  .strict()
+
+/** POST …/commission-activations/:activationId/end: encerra antes do fim previsto (só encurta). */
+export const endCommissionActivationRequestSchema = z.object({ endsOn: dateSchema }).strict()
+
+export const commissionRuleSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  /** null = regra geral. */
+  service: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  terms: commissionTermsSchema,
+  durationDays: z.number().int().nullable(),
+})
+
+export const commissionActivationStatusSchema = z.enum(['scheduled', 'active', 'ended'])
+
+export const commissionActivationSchema = z.object({
+  id: z.uuid(),
+  rule: commissionRuleSchema,
+  startsOn: z.string(),
+  /** null = sem fim. */
+  endsOn: z.string().nullable(),
+  status: commissionActivationStatusSchema,
+  /** Das que valem hoje no mesmo escopo, esta é a que vence pela precedência (ADR-0025). */
+  effective: z.boolean(),
+})
+
+/** GET /barbershops/:barbershopId/commission-rules (catálogo, só gerente). */
+export const commissionRuleListResponseSchema = z.object({ rules: z.array(commissionRuleSchema) })
+export const commissionRuleResponseSchema = z.object({ rule: commissionRuleSchema })
+
+/**
+ * Ativações de um barbeiro: GET /barbershops/:barbershopId/memberships/:membershipId/commission-activations
+ * (gerente) e GET /memberships/:membershipId/commission-activations (o próprio barbeiro, só leitura).
+ */
+export const commissionActivationListResponseSchema = z.object({
+  activations: z.array(commissionActivationSchema),
+})
+
+/** Resposta da ativação em lote: uma por barbeiro escolhido. */
+export const commissionActivationsResponseSchema = z.object({
+  activations: z.array(commissionActivationSchema.extend({ barber: z.object({ name: z.string() }) })),
+})
+
+export const commissionActivationResponseSchema = z.object({ activation: commissionActivationSchema })
+
+export const commissionErrorMessages = {
+  MEMBERSHIP_NOT_FOUND: 'Vínculo não encontrado.',
+  SERVICE_NOT_FOUND: 'Serviço não encontrado nesta barbearia.',
+  RULE_NOT_FOUND: 'Regra não encontrada no catálogo desta barbearia.',
+  ACTIVATION_NOT_FOUND: 'Ativação não encontrada.',
+  INVALID_NAME: 'Dê um nome à regra.',
+  INVALID_PERCENTAGE: percentageMessage,
+  INVALID_FIXED_AMOUNT: 'Informe um valor maior que zero.',
+  INVALID_TIERS: tiersMessage,
+  INVALID_DURATION: durationMessage,
+  START_IN_PAST: 'A ativação começa hoje ou depois: o que já foi lançado não é recalculado.',
+  INVALID_VALIDITY: 'O fim precisa ser no início da ativação ou depois dele.',
+  ALREADY_ENDED: 'Esta ativação já foi encerrada.',
+  END_IN_PAST: 'Encerre hoje ou numa data futura.',
+  CANNOT_EXTEND: 'Só dá para antecipar o fim; para estender, ative a regra de novo depois.',
+} as const
+
+export type CreateCommissionRuleRequest = z.input<typeof createCommissionRuleRequestSchema>
+export type ActivateCommissionRuleRequest = z.input<typeof activateCommissionRuleRequestSchema>
+export type EndCommissionActivationRequest = z.input<typeof endCommissionActivationRequestSchema>
+export type CommissionRule = z.infer<typeof commissionRuleSchema>
+export type CommissionActivation = z.infer<typeof commissionActivationSchema>
+export type CommissionActivationStatus = z.infer<typeof commissionActivationStatusSchema>
+export type CommissionRuleListResponse = z.infer<typeof commissionRuleListResponseSchema>
+export type CommissionRuleResponse = z.infer<typeof commissionRuleResponseSchema>
+export type CommissionActivationListResponse = z.infer<typeof commissionActivationListResponseSchema>
+export type CommissionActivationsResponse = z.infer<typeof commissionActivationsResponseSchema>
+export type CommissionActivationResponse = z.infer<typeof commissionActivationResponseSchema>
