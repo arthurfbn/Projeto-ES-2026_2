@@ -219,7 +219,7 @@ describe('agendar pagando no local (R9–R11)', () => {
     expect(await db.appointment.count()).toBe(0)
   })
 
-  it('só para quem entrou; serviço de outra barbearia é 404; pagamento online ainda não é aceito', async () => {
+  it('só para quem entrou; serviço de outra barbearia é 404; online sem provedor de pagamento configurado é 503', async () => {
     const app = await makeApp()
     const shop = await navalha(app)
     const ze = await signUp(app, 'Zé', 'ze@exemplo.com')
@@ -251,6 +251,7 @@ describe('agendar pagando no local (R9–R11)', () => {
       startsAt: at('10:00'),
       paymentMethod: 'online',
     })
-    expect(online.statusCode).toBe(400)
+    expect(online.statusCode).toBe(503)
+    expect(online.json()).toMatchObject({ error: 'PAYMENT_UNAVAILABLE' })
   })
 })

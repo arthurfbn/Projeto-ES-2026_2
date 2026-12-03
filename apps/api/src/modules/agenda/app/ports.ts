@@ -80,9 +80,26 @@ export interface BarberNames {
   findNamesByIds(ids: readonly string[]): Promise<Map<string, string>>
 }
 
+/**
+ * R10, R16: abrir o pagamento online de um agendamento pendente (preço congelado + gorjeta).
+ * Implementada pelo módulo pagamentos (`createOnlineCheckout`); a agenda não conhece o provedor.
+ */
+export interface OnlineCheckout {
+  start(input: {
+    barbershopId: string
+    appointmentId: string
+    priceCents: number
+    tipCents: number
+    description: string
+    successUrl: string
+    cancelUrl: string
+  }): Promise<Result<{ checkoutUrl: string }, 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'>>
+}
+
 export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
+  checkout: OnlineCheckout
   clock: Clock
 }
