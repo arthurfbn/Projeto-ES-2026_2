@@ -174,6 +174,21 @@ describe('catálogo de regras (R18)', () => {
     expect(await db.commissionRule.count()).toBe(1)
   })
 
+  it('#82: regra com dias da semana guarda os dias em ordem; dia inválido volta com erro no campo', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+
+    expect(await addRule(app, shop, percent('Fim de semana 45%', 4500, { weekdays: [6, 0] }))).toMatchObject({
+      weekdays: [0, 6],
+    })
+    expect((await addRule(app, shop, percent('Padrão 40%', 4000))).weekdays).toEqual([])
+
+    const invalid = await call(app, shop.leoToken, 'POST', shop.rulesUrl, percent('X', 4000, { weekdays: [7] }))
+    expect(invalid.statusCode).toBe(400)
+    expect(invalid.json()).toMatchObject({ fields: { weekdays: expect.any(String) } })
+    expect(await db.commissionRule.count()).toBe(2)
+  })
+
   it('regra por serviço só para serviço desta barbearia', async () => {
     const app = await makeApp()
     const shop = await navalha(app)
@@ -245,6 +260,25 @@ describe('ativação por barbeiro (R18a; ADR-0025)', () => {
 
     // Cada escopo tem a sua vigente: o atendimento de Corte usa a do serviço; os outros, a geral.
     expect((await activationsOf(app, shop, shop.leo)).filter((activation) => activation.effective)).toHaveLength(2)
+  })
+
+  it('CA13e (#82): "Terça 50%" vale na terça; na quarta volta a "Padrão 40%"', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const terca = await addRule(app, shop, percent('Terça 50%', 5000, { weekdays: [2] }))
+    await activate(app, shop, padrao.id, [shop.leo], '2026-12-01')
+    await activate(app, shop, terca.id, [shop.leo], '2026-12-01')
+
+    // 01/12/2026 é terça.
+    const onTuesday = await activationsOf(app, shop, shop.leo)
+    expect(onTuesday.find((activation) => activation.rule.id === terca.id)).toMatchObject({ effective: true })
+    expect(onTuesday.find((activation) => activation.rule.id === padrao.id)).toMatchObject({ effective: false })
+
+    const wednesday = await makeApp(fixedClock('2026-12-02T10:00:00-03:00'))
+    const onWednesday = await activationsOf(wednesday, shop, shop.leo)
+    expect(onWednesday.find((activation) => activation.rule.id === terca.id)).toMatchObject({ effective: false, status: 'active' })
+    expect(onWednesday.find((activation) => activation.rule.id === padrao.id)).toMatchObject({ effective: true })
   })
 
   it('encerrar antes do previsto, e ativar a mesma regra de novo depois', async () => {

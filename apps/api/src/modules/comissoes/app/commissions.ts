@@ -78,7 +78,13 @@ export async function listCatalog(ports: CommissionPorts, barbershopId: string):
 /** R18: o gerente cadastra a regra no catálogo. Regra por serviço só para serviço desta barbearia. */
 export async function createRule(
   ports: CommissionPorts,
-  input: Scope & { name: string; terms: RuleTerms; serviceId: string | null; durationDays: number | null },
+  input: Scope & {
+    name: string
+    terms: RuleTerms
+    serviceId: string | null
+    durationDays: number | null
+    weekdays: readonly number[]
+  },
 ): Promise<Result<RuleView, RuleError | 'SERVICE_NOT_FOUND'>> {
   if (input.serviceId) {
     const names = await ports.catalog.serviceNames({ barbershopId: input.barbershopId, serviceIds: [input.serviceId] })

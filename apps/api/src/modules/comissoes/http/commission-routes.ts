@@ -37,6 +37,7 @@ const fieldOf: Partial<Record<ErrorCode, string>> = {
   INVALID_FIXED_AMOUNT: 'fixedCents',
   INVALID_TIERS: 'tiers',
   INVALID_DURATION: 'durationDays',
+  INVALID_WEEKDAYS: 'weekdays',
   SERVICE_NOT_FOUND: 'serviceId',
   START_IN_PAST: 'startsOn',
   INVALID_VALIDITY: 'endsOn',
@@ -102,8 +103,8 @@ export function registerCommissionRoutes(
     const input = parseBodyOrReply(createCommissionRuleRequestSchema, request.body, reply)
     if (!input) return reply
 
-    const { name, serviceId, durationDays, ...terms } = input
-    const result = await createRule(ports, { ...scope, name, serviceId, durationDays, terms })
+    const { name, serviceId, durationDays, weekdays, ...terms } = input
+    const result = await createRule(ports, { ...scope, name, serviceId, durationDays, weekdays, terms })
     if (!result.ok) return sendError(reply, result.error)
     const body: CommissionRuleResponse = { rule: result.value }
     return reply.code(201).send(body)
