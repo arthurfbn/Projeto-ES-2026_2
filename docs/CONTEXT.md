@@ -177,13 +177,21 @@ Aberta pelo cliente quando declara ter pago no local e o pagamento não foi reco
 ### Remuneração e métricas (ODS 8, meta 8.5)
 
 **Regra de comissão** (CommissionRule)
-Como calcular a comissão do barbeiro numa barbearia, definida pelo gerente no vínculo: **percentual**, **fixa** (valor por atendimento) ou **escalonada**; **geral** (todos os serviços) ou **por serviço**, qualquer tipo em qualquer escopo; sempre com vigência (início obrigatório, fim opcional), sem sobrepor outra regra do mesmo escopo. Para um atendimento, vale a regra do serviço, se houver; senão, a geral (ADR-0023).
+Modelo de comissão cadastrado pelo gerente no **catálogo da barbearia**, reutilizável (ADR-0025): nome, tipo — **percentual** (até duas casas), **fixa** (valor por atendimento) ou **escalonada** —, escopo **geral** (todos os serviços) ou **por serviço**, **duração** (em dias, ou **sem fim**) e, opcionalmente, **dias da semana** em que vale. Não é editada: para mudar, cria-se outra. A regra em si não paga ninguém: vale quando é **ativada** para um barbeiro.
+_Evitar_: modelo, template, tabela de comissão
+
+**Ativação de comissão** (CommissionActivation)
+Aplicação de uma regra do catálogo a um barbeiro (vínculo), com **data de início**; o fim é início + duração (ou nenhum, se a regra é sem fim). O gerente ativa uma regra para um ou vários barbeiros de uma vez e pode **ativá-la de novo** depois que terminar (ex.: "Fim de ano 50%" todo dezembro). Cada ativação fica no histórico do vínculo. Para um atendimento vale, nesta ordem: a ativação do **escopo do serviço** antes da **geral**; só as que valem **naquele dia da semana**; e, no mesmo escopo, a que **começou por último** sobrepõe as anteriores enquanto durar — ao terminar, volta a valer a anterior, sem novo aceite (ADR-0025). A ativação pode ser **encerrada** antes do fim previsto.
+
+**Proposta de comissão** (CommissionProposal)
+Ativação que **desfavorece** o barbeiro e por isso só vale com o **aceite** dele, como o convite (ADR-0018). Estados: `pendente` → `aceita` | `recusada` | `expirada`. Sem resposta até a data de início, cai, e ele segue na comissão atual. Só conta como **favorável** — e então vale direto, com um **aviso** ao barbeiro — quando, para cada serviço que ele realiza e pelos preços atuais, a nova regra paga sempre igual ou mais; na dúvida (tipos diferentes, escalonada), é proposta (ADR-0025).
+_Evitar_: pedido, solicitação
 
 **Comissão escalonada** (Tiered commission)
 Faixas de percentual sobre o faturamento do mês civil (fuso de São Paulo). **Geral**: sobre o **faturamento mensal do barbeiro naquela barbearia**, todos os serviços inclusive os que têm regra própria. **Por serviço**: sobre o faturamento mensal só daquele serviço. Cálculo **marginal**: cada parte do valor recebe o percentual da faixa em que cai, como no imposto de renda — passar de faixa nunca diminui o que já foi ganho.
 
 **Lançamento de comissão** (CommissionEntry)
-Comissão apurada quando um agendamento é concluído e pago, com a regra aplicada e a base de cálculo. Sem regra vigente, o lançamento sai com valor zero e a marca **sem regra**, visível para gerente e barbeiro; criar a regra depois não recalcula o passado.
+Comissão apurada quando um agendamento é concluído e pago, com a regra e a ativação aplicadas e a base de cálculo. Sem ativação vigente, o lançamento sai com valor zero e a marca **sem regra**, visível para gerente e barbeiro; ativar uma regra depois não recalcula o passado.
 _Evitar_: repasse
 
 **Faturamento** (Revenue)
@@ -208,7 +216,7 @@ Do barbeiro: faturamento gerado, comissão, gorjetas, margem, ticket médio, mé
 ### Avisos
 
 **Aviso** (Notice)
-Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
+Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
 _Evitar_: notificação, alerta
 
 **Assinatura** (Subscription) — fora do MVP

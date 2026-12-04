@@ -36,6 +36,9 @@ export { createPrismaBarbershopProfilesQuery as createBarbershopProfilesQuery } 
 /** Serviço, barbeiros que o realizam e disponibilidade, para os horários livres do módulo agenda. */
 export { createPrismaBookingCatalog as createBookingCatalog } from './adapters/prisma-booking-catalog'
 
+/** Gerência, vínculos e serviços para o módulo comissões (spec 003, R18, R18a). */
+export { createPrismaCommissionCatalog as createCommissionCatalog } from './adapters/prisma-commission-catalog'
+
 export type BarbershopsModuleOptions = {
   db: Db
   clock: Clock

@@ -50,7 +50,10 @@ export async function markNoShow(
   return moveTo(ports, appointment, plan.value)
 }
 
-/** R13, R14: conclui; pago no local, registra o pagamento (preço congelado + gorjeta). */
+/**
+ * R13, R14, R19: conclui; pago no local, registra o pagamento (preço congelado + gorjeta). Concluído
+ * é sempre pago (o online só é iniciado depois de confirmado pelo pagamento), então lança a comissão.
+ */
 export async function completeAppointment(
   ports: AgendaPorts,
   input: Actor & { method?: OnSiteMethod; tipCents?: number },
@@ -70,5 +73,15 @@ export async function completeAppointment(
     barbershopId: appointment.barbershopId,
     payment: plan.value.payment && { ...plan.value.payment, recordedByUserId: input.userId, paidAt: ports.clock.now() },
   })
-  return completed ? ok(plan.value.status) : fail('INVALID_STATUS')
+  if (!completed) return fail('INVALID_STATUS')
+
+  await ports.commissions.record({
+    appointmentId: appointment.id,
+    barbershopId: appointment.barbershopId,
+    membershipId: appointment.membershipId,
+    serviceId: appointment.serviceId,
+    startsAt: appointment.startsAt,
+    priceCents: appointment.priceCents,
+  })
+  return ok(plan.value.status)
 }

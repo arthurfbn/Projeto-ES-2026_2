@@ -1,7 +1,20 @@
 import { buildApp } from './app'
-import { createAgendaModule } from './modules/agenda'
+import { createAgendaModule, createAppointmentPaymentState } from './modules/agenda'
 import { createNoticePublisher, createNoticesModule } from './modules/avisos'
-import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from './modules/barbearias'
+import {
+  createBarbershopProfilesQuery,
+  createBarbershopsModule,
+  createBookingCatalog,
+  createCommissionCatalog,
+} from './modules/barbearias'
+import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
+import {
+  createOnlineCheckout,
+  createPaymentsModule,
+  createPaymentTips,
+  createStripeEventParser,
+  createStripeGateway,
+} from './modules/pagamentos'
 import { createIdentityModule, createUserDirectory } from './modules/identidade'
 import { systemClock } from './shared/clock'
 import { loadConfig } from './shared/config'
@@ -39,6 +52,8 @@ if (config.sentryDsn) {
 
 const identity = createIdentityModule({ db, clock: systemClock, profiles: createBarbershopProfilesQuery(db) })
 const users = createUserDirectory(db)
+// Stripe de teste (ADR-0007): sem as chaves, o pagamento online responde "indisponível".
+const paymentGateway = config.stripe ? createStripeGateway(config.stripe.secretKey) : null
 
 const app = await buildApp({
   probe: createPrismaDatabaseProbe(db),
@@ -61,6 +76,22 @@ const app = await buildApp({
       catalog: createBookingCatalog(db),
       users,
       notices: createNoticePublisher(db),
+      checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+      commissions: createCommissionLedger(db),
+    }),
+    createPaymentsModule({
+      db,
+      clock: systemClock,
+      parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
+      appointments: createAppointmentPaymentState(db, systemClock),
+    }),
+    createCommissionsModule({
+      db,
+      clock: systemClock,
+      requireUser: identity.requireUser,
+      catalog: createCommissionCatalog(db),
+      users,
+      tips: createPaymentTips(db),
     }),
     createNoticesModule({ db, requireUser: identity.requireUser }),
   ],

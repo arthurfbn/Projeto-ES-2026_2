@@ -71,6 +71,7 @@ function api(options: { book?: () => Response; requests?: unknown[] } = {}) {
           paymentMethod: 'on_site',
           status: 'confirmed',
         },
+        checkoutUrl: null,
       }
       return HttpResponse.json(body, { status: 201 })
     }),
