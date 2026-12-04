@@ -5,6 +5,7 @@ import { createPrismaAppointmentRepository } from './adapters/prisma-appointment
 import type { AgendaPorts, BarberNames, BookingCatalog, CommissionLedger, OnlineCheckout } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
+import { registerReviewRoutes } from './http/review-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
@@ -48,6 +49,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerAppointmentRoutes(app, ports, options.requireUser)
       registerScheduleRoutes(app, ports, options.requireUser)
       registerAttendanceRoutes(app, ports, options.requireUser)
+      registerReviewRoutes(app, ports, options.requireUser)
     },
   }
 }
