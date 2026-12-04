@@ -39,9 +39,13 @@ export const updateMembershipRequestSchema = z
   .strict()
   .refine((patch) => Object.keys(patch).length > 0, 'Informe o que mudou.')
 
+/** ADR-0026: o de sempre ou o criado pelo aceite de uma diária (na tela, "Diária"). */
+export const membershipKindSchema = z.enum(['fixed', 'gig'])
+
 export const membershipSchema = z.object({
   id: z.uuid(),
   barber: z.object({ id: z.uuid(), name: z.string() }),
+  kind: membershipKindSchema,
   /** Data de contratação (ISO 8601, UTC). */
   hiredAt: z.iso.datetime(),
   isExclusive: z.boolean(),

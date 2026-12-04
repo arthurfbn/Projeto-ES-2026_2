@@ -38,7 +38,7 @@ const memberships = computed<CarouselCard[]>(() =>
   (me.value?.memberships ?? []).map((membership) => ({
     id: membership.id,
     title: membership.barbershopName,
-    detail: 'Seu vínculo de barbeiro',
+    detail: membership.kind === 'gig' ? 'Diária' : 'Seu vínculo de barbeiro',
     to: { name: 'membership', params: { membershipId: membership.id } },
   })),
 )

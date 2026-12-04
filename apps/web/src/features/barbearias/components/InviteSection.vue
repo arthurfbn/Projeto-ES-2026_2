@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { reactive, ref, useId } from 'vue'
-import { createInvitationRequestSchema, type InvitationKind } from '@shavey/contracts'
+import { computed, reactive, ref, useId } from 'vue'
+import {
+  createGigInvitationRequestSchema,
+  createInvitationRequestSchema,
+  type AnyInvitationKind,
+  type GigTerms,
+} from '@shavey/contracts'
 import TextField from '@/components/TextField.vue'
-import { useFormErrors } from '@/features/conta/form-errors'
-import { formatDayMonth } from '@/lib/dates'
-import { formErrorsFrom } from '@/features/conta/form-errors'
-import { useCancelInvitation, useInviteToBarbershop, useSentInvitations } from '../queries'
+import { useCommissionCatalog } from '@/features/comissoes/queries'
+import { formErrorsFrom, useFormErrors } from '@/features/conta/form-errors'
+import { formatDayMonth, formatIsoDate, todaySaoPaulo } from '@/lib/dates'
+import { minutesToTime, timeToMinutes } from '@/lib/weekly-windows'
+import { useCancelInvitation, useInviteToBarbershop, useInviteToGig, useSentInvitations } from '../queries'
 
 const props = defineProps<{ barbershopId: string }>()
 
 const invite = useInviteToBarbershop(() => props.barbershopId)
+const inviteGig = useInviteToGig(() => props.barbershopId)
 // R13: pendentes enviados, para acompanhar e cancelar.
 const { data: pending, isError: pendingFailed, refetch: refetchPending } = useSentInvitations(() => props.barbershopId)
 const cancel = useCancelInvitation(() => props.barbershopId)
@@ -24,27 +31,87 @@ async function cancelInvitation(id: string) {
   }
 }
 
-const roleLabel = (kind: InvitationKind, isExclusive: boolean) =>
-  kind === 'manager' ? 'Gerente' : isExclusive ? 'Barbeiro · vínculo exclusivo' : 'Barbeiro'
-const exclusiveId = useId()
+/** "Diária · 12/12, 09:00–18:00 · Diária 40%". */
+const gigLabel = (gig: GigTerms) =>
+  `Diária · ${formatIsoDate(gig.date).slice(0, 5)}, ${minutesToTime(gig.startMinute)}–${minutesToTime(gig.endMinute)} · ${gig.ruleName}`
 
-const kinds: Array<{ value: InvitationKind; label: string }> = [
+const roleLabel = (kind: AnyInvitationKind, isExclusive: boolean, gig: GigTerms | null) => {
+  if (gig) return gigLabel(gig)
+  if (kind === 'manager') return 'Gerente'
+  return isExclusive ? 'Barbeiro · vínculo exclusivo' : 'Barbeiro'
+}
+const exclusiveId = useId()
+const gigHintId = useId()
+
+const kinds: Array<{ value: AnyInvitationKind; label: string }> = [
   { value: 'barber', label: 'Barbeiro' },
   { value: 'manager', label: 'Gerente' },
+  { value: 'gig', label: 'Diária' },
 ]
 
-const blank = () => ({ email: '', kind: 'barber' as InvitationKind, isExclusive: false })
+const blank = () => ({
+  email: '',
+  kind: 'barber' as AnyInvitationKind,
+  isExclusive: false,
+  date: '',
+  start: '09:00',
+  end: '18:00',
+  commissionRuleId: '',
+})
 const form = reactive(blank())
 const sent = ref<string | null>(null)
 
 // Mesmo contrato da API: e-mail inválido aparece no campo sem ida ao servidor.
 const { errors, validateAll, setFromRequest, clearIfValid } = useFormErrors(createInvitationRequestSchema)
+const gigForm = useFormErrors(createGigInvitationRequestSchema)
+const gigErrors = gigForm.errors
+const shownErrors = computed(() => (form.kind === 'gig' ? gigErrors.value : errors.value))
+const submitting = computed(() => invite.isPending.value || inviteGig.isPending.value)
+
+// R17 (ADR-0026): a regra da diária vem do catálogo e precisa valer no dia da semana da data.
+const { data: rules } = useCommissionCatalog(() => props.barbershopId)
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay()
+const rulesForDate = computed(() =>
+  (rules.value ?? []).filter(
+    (rule) => !form.date || rule.weekdays.length === 0 || rule.weekdays.includes(weekdayOf(form.date)),
+  ),
+)
+const today = todaySaoPaulo()
+const periodError = computed(
+  () => gigErrors.value.fields.date ?? gigErrors.value.fields.startMinute ?? gigErrors.value.fields.endMinute,
+)
+
+function clearEmail() {
+  if (form.kind === 'gig') gigForm.clearIfValid('email', form.email)
+  else clearIfValid('email', form.email)
+}
 
 /** Exclusividade só existe no convite de barbeiro (R10). */
-const toRequest = () => ({ ...form, isExclusive: form.kind === 'barber' && form.isExclusive })
+const toRequest = () => ({ email: form.email, kind: form.kind, isExclusive: form.kind === 'barber' && form.isExclusive })
+
+const toGigRequest = () => ({
+  email: form.email,
+  date: form.date,
+  startMinute: timeToMinutes(form.start),
+  endMinute: timeToMinutes(form.end),
+  commissionRuleId: form.commissionRuleId,
+})
+
+async function submitGig() {
+  const request = toGigRequest()
+  if (!gigForm.validateAll(request)) return
+  try {
+    const invitation = await inviteGig.mutateAsync(createGigInvitationRequestSchema.parse(request))
+    sent.value = `Convite de diária enviado para ${form.email.trim()}. Vale até ${formatDayMonth(invitation.expiresAt)}.`
+    Object.assign(form, blank())
+  } catch (error) {
+    gigForm.setFromRequest(error, request)
+  }
+}
 
 async function submit() {
   sent.value = null
+  if (form.kind === 'gig') return submitGig()
   const request = toRequest()
   if (!validateAll(request)) return
   try {
@@ -56,6 +123,9 @@ async function submit() {
     setFromRequest(error, request)
   }
 }
+
+const inputClass =
+  'h-11 w-full rounded-md border border-input bg-card px-2 tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring'
 </script>
 
 <template>
@@ -86,8 +156,8 @@ async function submit() {
         label="E-mail de quem você quer convidar"
         type="email"
         autocomplete="off"
-        :error="errors.fields.email"
-        @blur="clearIfValid('email', form.email)"
+        :error="shownErrors.fields.email"
+        @blur="clearEmail"
       />
 
       <fieldset class="flex flex-col gap-2">
@@ -137,12 +207,96 @@ async function submit() {
         </p>
       </div>
 
+      <fieldset
+        v-if="form.kind === 'gig'"
+        class="flex flex-col gap-3"
+        :aria-describedby="gigHintId"
+      >
+        <legend class="mb-1 font-semibold">
+          Diária
+        </legend>
+        <p
+          :id="gigHintId"
+          class="text-sm text-muted-foreground"
+        >
+          Um dia, com início e fim de 15 em 15 minutos. O barbeiro faz todos os serviços ativos, com os preços daqui.
+        </p>
+        <label class="flex flex-col gap-1 text-sm font-semibold">
+          Data
+          <input
+            v-model="form.date"
+            type="date"
+            :min="today"
+            :class="inputClass"
+          >
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1 text-sm font-semibold">
+            Início
+            <input
+              v-model="form.start"
+              type="time"
+              step="900"
+              :class="inputClass"
+            >
+          </label>
+          <label class="flex flex-col gap-1 text-sm font-semibold">
+            Fim
+            <input
+              v-model="form.end"
+              type="time"
+              step="900"
+              :class="inputClass"
+            >
+          </label>
+        </div>
+        <p
+          v-if="periodError"
+          class="text-sm text-destructive"
+        >
+          {{ periodError }}
+        </p>
+        <label class="flex flex-col gap-1 text-sm font-semibold">
+          Regra de comissão
+          <select
+            v-model="form.commissionRuleId"
+            :class="inputClass"
+          >
+            <option
+              value=""
+              disabled
+            >
+              Escolha uma regra do catálogo
+            </option>
+            <option
+              v-for="rule in rulesForDate"
+              :key="rule.id"
+              :value="rule.id"
+            >
+              {{ rule.name }}
+            </option>
+          </select>
+        </label>
+        <p
+          v-if="rules && !rulesForDate.length"
+          class="text-sm text-muted-foreground"
+        >
+          Nenhuma regra do catálogo vale neste dia. Crie uma em Comissões.
+        </p>
+        <p
+          v-if="gigErrors.fields.commissionRuleId"
+          class="text-sm text-destructive"
+        >
+          {{ gigErrors.fields.commissionRuleId }}
+        </p>
+      </fieldset>
+
       <p
-        v-if="errors.general"
+        v-if="shownErrors.general"
         role="alert"
         class="text-sm text-destructive"
       >
-        {{ errors.general }}
+        {{ shownErrors.general }}
       </p>
       <p
         v-if="sent"
@@ -155,9 +309,9 @@ async function submit() {
       <button
         type="submit"
         class="h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
-        :disabled="invite.isPending.value"
+        :disabled="submitting"
       >
-        {{ invite.isPending.value ? 'Enviando convite…' : 'Enviar convite' }}
+        {{ submitting ? 'Enviando convite…' : 'Enviar convite' }}
       </button>
     </form>
 
@@ -194,7 +348,7 @@ async function submit() {
           <div class="flex flex-col">
             <span class="font-semibold">{{ invitation.invitee.name }}</span>
             <span class="text-sm text-muted-foreground">
-              {{ roleLabel(invitation.kind, invitation.isExclusive) }} · vale até {{ formatDayMonth(invitation.expiresAt) }}
+              {{ roleLabel(invitation.kind, invitation.isExclusive, invitation.gig) }} · vale até {{ formatDayMonth(invitation.expiresAt) }}
             </span>
           </div>
           <button

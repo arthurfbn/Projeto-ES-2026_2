@@ -38,6 +38,7 @@ const shop: BarbershopResponse = {
 const membership: Membership = {
   id: membershipId,
   barber: { id: ze.user.id, name: 'Zé Navalha' },
+  kind: 'fixed',
   hiredAt: '2026-11-21T13:00:00.000Z',
   isExclusive: false,
   acceptsAppointments: true,
