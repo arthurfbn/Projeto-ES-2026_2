@@ -1,6 +1,6 @@
 # CLAUDE.md — Shavey
 
-Shavey: sistema de agendamento e gestão de barbearias. MVP de um produto comercial (site primeiro, app depois) feito em dupla (Arthur e Bruno) para a disciplina de Engenharia de Software (UNIFESP, 2026/2): 3 semanas de desenvolvimento, apresentação ao vivo em 07/12/2026, forte apoio de IA. Contexto social: ODS 8 — formalizar e dar transparência à relação de trabalho do barbeiro (`docs/ods.md`).
+Shavey: sistema de agendamento e gestão de barbearias. MVP de um produto comercial (site primeiro, app depois) feito em dupla (Arthur e Bruno) para a disciplina de Engenharia de Software (UNIFESP, 2026/2): 3 semanas de desenvolvimento, apresentação ao vivo em 09/12/2026, forte apoio de IA. Contexto social: ODS 8 — formalizar e dar transparência à relação de trabalho do barbeiro (`docs/ods.md`).
 
 **Regra de ouro:** MVP completo, não robusto ao extremo. Toda escolha é julgada pelo custo da próxima mudança. Antes de adicionar tecnologia, biblioteca ou camada, pergunte: "isso vira funcionalidade visível neste mês?" Se não, registre como fora de escopo (ADR-0010).
 
