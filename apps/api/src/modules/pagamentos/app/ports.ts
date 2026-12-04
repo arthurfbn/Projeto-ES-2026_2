@@ -1,5 +1,6 @@
 import type { Clock } from '../../../shared/clock'
 import type { Result } from '../../../shared/result'
+import type { BlockScope } from '../core/blocks'
 import type { PaymentEventKind, PaymentStatus } from '../core/payment-outcome'
 
 /** Provedor de pagamento (nome neutro no domínio e no banco; ADR-0017). */
@@ -133,6 +134,34 @@ export type AppointmentSummary = { startsAt: Date; serviceName: string; barbersh
 
 export interface AppointmentSummaries {
   summaries(appointmentIds: readonly string[]): Promise<Map<string, AppointmentSummary>>
+}
+
+export type ClientBlockRecord = {
+  id: string
+  barbershopId: string
+  scope: BlockScope
+  barberUserId: string | null
+  clientUserId: string
+  createdAt: Date
+  /** R11: quando a cobrança que motivou o bloqueio foi quitada. */
+  chargeSettledAt: Date | null
+}
+
+/** Bloqueios de cliente (spec 004, R10, R11). */
+export interface ClientBlockRepository {
+  create(input: {
+    barbershopId: string
+    scope: BlockScope
+    barberUserId: string | null
+    clientUserId: string
+    chargeId: string
+    createdByUserId: string
+  }): Promise<Result<ClientBlockRecord, 'ALREADY_BLOCKED'>>
+  findById(blockId: string): Promise<ClientBlockRecord | null>
+  listForBarbershop(barbershopId: string): Promise<ClientBlockRecord[]>
+  remove(blockId: string): Promise<void>
+  /** R10: os bloqueios do cliente na barbearia, para o agendamento. */
+  blocksFor(input: { clientUserId: string; barbershopId: string }): Promise<{ barbershop: boolean; barberUserIds: string[] }>
 }
 
 /** Do módulo barbearias: o usuário é gerente da barbearia (quitação no local, R9). */

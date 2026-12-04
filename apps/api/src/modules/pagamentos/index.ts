@@ -1,9 +1,11 @@
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
+import { createPrismaClientBlockRepository } from './adapters/prisma-client-block-repository'
 import { createPrismaOutstandingChargeRepository } from './adapters/prisma-outstanding-charge-repository'
 import { createPrismaPaymentRepository } from './adapters/prisma-payment-repository'
 import { settleCancellation, settleNoShow, type SettlementPorts } from './app/settlement'
+import { registerBlockRoutes } from './http/block-routes'
 import { registerChargeRoutes } from './http/charge-routes'
 import { startCheckout } from './app/checkout'
 import type {
@@ -68,10 +70,17 @@ export function createCancellationSettlement(options: { db: Db; clock: Clock; ga
   }
 }
 
-/** Spec 004, R8: quanto o cliente deve, para a porta `DebtCheck` do agendamento (módulo agenda). */
+/**
+ * Spec 004, R8, R10: quanto o cliente deve e os bloqueios dele na barbearia, para a porta
+ * `DebtCheck` do agendamento (módulo agenda).
+ */
 export function createDebtCheck(db: Db) {
   const charges = createPrismaOutstandingChargeRepository(db)
-  return { openChargesCentsOf: (clientUserId: string) => charges.openTotalForClient(clientUserId) }
+  const blocks = createPrismaClientBlockRepository(db)
+  return {
+    openChargesCentsOf: (clientUserId: string) => charges.openTotalForClient(clientUserId),
+    blocksFor: (input: { clientUserId: string; barbershopId: string }) => blocks.blocksFor(input),
+  }
 }
 
 /** Spec 004, R7: cobrança do não comparecimento, para a porta `NoShowSettlement` do módulo agenda. */
@@ -111,6 +120,17 @@ export function createPaymentsModule(options: PaymentsModuleOptions) {
   return {
     async register(app: FastifyInstance) {
       await registerWebhookRoutes(app, ports, options.parsers)
+      registerBlockRoutes(
+        app,
+        {
+          blocks: createPrismaClientBlockRepository(options.db),
+          charges,
+          appointments: options.summaries,
+          catalog: options.catalog,
+          users: options.users,
+        },
+        options.requireUser,
+      )
       registerChargeRoutes(
         app,
         {

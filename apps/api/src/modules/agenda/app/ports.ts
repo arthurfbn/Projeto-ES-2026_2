@@ -1,6 +1,7 @@
 import type { Clock } from '../../../shared/clock'
 import type { Result } from '../../../shared/result'
 import type { OnSitePayment } from '../core/attendance'
+import type { ClientBlocks } from '../core/blocks'
 import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
 import type { AvailabilityWindow, BusyInterval } from '../core/slots'
 
@@ -120,11 +121,13 @@ export interface NoShowSettlement {
 }
 
 /**
- * Spec 004, R8: quanto o cliente deve em cobranças em aberto (0 = nada). Implementada pelo módulo
- * pagamentos (`createDebtCheck`); sem ela, ninguém é barrado.
+ * Spec 004, R8, R10: o que impede o cliente de agendar: quanto ele deve em cobranças em aberto
+ * (0 = nada) e os bloqueios dele na barbearia. Implementada pelo módulo pagamentos
+ * (`createDebtCheck`); sem ela, ninguém é barrado.
  */
 export interface DebtCheck {
   openChargesCentsOf(clientUserId: string): Promise<number>
+  blocksFor(input: { clientUserId: string; barbershopId: string }): Promise<ClientBlocks>
 }
 
 export type AgendaPorts = {
