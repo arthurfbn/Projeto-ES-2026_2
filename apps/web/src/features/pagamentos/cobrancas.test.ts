@@ -3,10 +3,21 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import type { BarbershopChargesResponse, MeResponse, OutstandingChargesResponse } from '@shavey/contracts'
+import type {
+  BarbershopChargesResponse,
+  ClientBlockListResponse,
+  MeResponse,
+  OutstandingChargesResponse,
+} from '@shavey/contracts'
 import { goToExternal } from '@/lib/navigation'
 import { renderRoute, settle, waitUntil } from '@/test/render'
 import BarbershopCharges from './components/BarbershopCharges.vue'
+import ClientBlocks from './components/ClientBlocks.vue'
+
+const mountWithQuery = <P extends object>(component: Parameters<typeof mount>[0], props: P) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return mount(component, { props, global: { plugins: [[VueQueryPlugin, { queryClient }]] }, attachTo: document.body })
+}
 
 vi.mock('@/lib/navigation', () => ({ goToExternal: vi.fn() }))
 
@@ -109,12 +120,7 @@ describe('quitação (spec 004, R9)', () => {
         return HttpResponse.json({ charge: { id: params.chargeId, status: 'settled' } })
       }),
     )
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const wrapper = mount(BarbershopCharges, {
-      props: { barbershopId: shopId },
-      global: { plugins: [[VueQueryPlugin, { queryClient }]] },
-      attachTo: document.body,
-    })
+    const wrapper = mountWithQuery(BarbershopCharges, { barbershopId: shopId, as: 'manager' })
     await waitUntil(() => wrapper.text().includes('Zé'))
 
     expect(wrapper.text()).toContain('Não compareceu')
@@ -125,6 +131,86 @@ describe('quitação (spec 004, R9)', () => {
     await waitUntil(() => wrapper.text().includes('Nenhuma cobrança em aberto.'))
 
     expect(settled).toEqual([{ chargeId: noShow.charges[0]?.id, body: { method: 'pix' } }])
+    wrapper.unmount()
+  })
+})
+
+describe('bloqueio manual (spec 004, R10, R11)', () => {
+  const shopId = '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11'
+  const chargeId = noShow.charges[0]?.id ?? ''
+
+  it('o gerente bloqueia o cliente na barbearia a partir da cobrança; o barbeiro, só para ele', async () => {
+    const posted: unknown[] = []
+    server.use(
+      http.get(`*/api/barbershops/${shopId}/outstanding-charges`, () =>
+        HttpResponse.json({ charges: noShow.charges.map((charge) => ({ ...charge, clientName: 'Zé' })) }),
+      ),
+      http.post(`*/api/barbershops/${shopId}/blocks`, async ({ request }) => {
+        const body = (await request.json()) as { scope: 'barbershop' | 'barber' }
+        posted.push(body)
+        return HttpResponse.json(
+          {
+            block: {
+              id: '2e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a71',
+              scope: body.scope,
+              client: { id: '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'Zé' },
+              barber: null,
+              createdAt: '2026-11-30T13:10:00.000Z',
+              chargeSettledAt: null,
+            },
+          },
+          { status: 201 },
+        )
+      }),
+    )
+    const asManager = mountWithQuery(BarbershopCharges, { barbershopId: shopId, as: 'manager' })
+    await waitUntil(() => asManager.text().includes('Zé'))
+    await asManager.findAll('button').find((candidate) => candidate.text() === 'Bloquear na barbearia')?.trigger('click')
+    await waitUntil(() => asManager.text().includes('Zé bloqueado.'))
+    asManager.unmount()
+
+    const asBarber = mountWithQuery(BarbershopCharges, { barbershopId: shopId, as: 'barber' })
+    await waitUntil(() => asBarber.text().includes('Zé'))
+    await asBarber.findAll('button').find((candidate) => candidate.text() === 'Bloquear para mim')?.trigger('click')
+    await waitUntil(() => posted.length === 2)
+
+    expect(posted).toEqual([
+      { chargeId, scope: 'barbershop' },
+      { chargeId, scope: 'barber' },
+    ])
+    asBarber.unmount()
+  })
+
+  it('CA7: a lista mostra o alcance e "cobrança quitada em <data>"; desbloquear libera', async () => {
+    let blocks: ClientBlockListResponse['blocks'] = [
+      {
+        id: '2e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a71',
+        scope: 'barbershop',
+        client: { id: '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'Zé' },
+        barber: null,
+        createdAt: '2026-11-30T13:10:00.000Z',
+        chargeSettledAt: '2026-12-01T15:00:00.000Z',
+      },
+    ]
+    const removed: string[] = []
+    server.use(
+      http.get(`*/api/barbershops/${shopId}/blocks`, () => HttpResponse.json({ blocks })),
+      http.delete(`*/api/barbershops/${shopId}/blocks/:blockId`, ({ params }) => {
+        removed.push(String(params.blockId))
+        blocks = []
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const wrapper = mountWithQuery(ClientBlocks, { barbershopId: shopId })
+    await waitUntil(() => wrapper.text().includes('Zé'))
+
+    expect(wrapper.text()).toContain('Na barbearia')
+    expect(wrapper.text()).toContain('cobrança quitada em 01/12')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Desbloquear')?.trigger('click')
+    await settle()
+    await waitUntil(() => wrapper.text().includes('Nenhum cliente bloqueado.'))
+
+    expect(removed).toEqual(['2e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a71'])
     wrapper.unmount()
   })
 })

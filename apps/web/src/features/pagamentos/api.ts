@@ -1,4 +1,8 @@
 import {
+  clientBlockListResponseSchema,
+  clientBlockResponseSchema,
+  type ClientBlockListResponse,
+  type CreateBlockRequest,
   barbershopChargesResponseSchema,
   chargeCheckoutResponseSchema,
   outstandingChargesResponseSchema,
@@ -7,7 +11,7 @@ import {
   type OutstandingChargesResponse,
   type SettleChargeRequest,
 } from '@shavey/contracts'
-import { apiGet, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPost } from '@/lib/http'
 
 /** Spec 004, R7: as cobranças em aberto de quem entrou. */
 export function fetchOutstandingCharges(signal?: AbortSignal): Promise<OutstandingChargesResponse> {
@@ -31,4 +35,20 @@ export function fetchBarbershopCharges(barbershopId: string, signal?: AbortSigna
 export function settleChargeOnSite(barbershopId: string, chargeId: string, input: SettleChargeRequest) {
   const path = `/barbershops/${encodeURIComponent(barbershopId)}/outstanding-charges/${encodeURIComponent(chargeId)}/settle`
   return apiPost(path, input, settleChargeResponseSchema)
+}
+
+const blocksPath = (barbershopId: string) => `/barbershops/${encodeURIComponent(barbershopId)}/blocks`
+
+/** R10, R11: bloqueios da barbearia (gerente: todos; barbeiro: os dele). */
+export function fetchClientBlocks(barbershopId: string, signal?: AbortSignal): Promise<ClientBlockListResponse> {
+  return apiGet(blocksPath(barbershopId), clientBlockListResponseSchema, { signal })
+}
+
+/** R10: bloqueia o cliente de uma cobrança em aberto. */
+export async function createClientBlock(barbershopId: string, input: CreateBlockRequest) {
+  return (await apiPost(blocksPath(barbershopId), input, clientBlockResponseSchema)).block
+}
+
+export function removeClientBlock(barbershopId: string, blockId: string): Promise<void> {
+  return apiDelete(`${blocksPath(barbershopId)}/${encodeURIComponent(blockId)}`)
 }

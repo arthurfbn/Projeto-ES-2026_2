@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/http'
 import { formatCep } from '@/lib/masks'
 import CommissionCatalogSection from '@/features/comissoes/components/CommissionCatalogSection.vue'
 import BarbershopCharges from '@/features/pagamentos/components/BarbershopCharges.vue'
+import ClientBlocks from '@/features/pagamentos/components/ClientBlocks.vue'
 import InviteSection from '../components/InviteSection.vue'
 import ServicesSection from '../components/ServicesSection.vue'
 import TeamSection from '../components/TeamSection.vue'
@@ -95,7 +96,11 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.s
         <ServicesSection :barbershop-id="barbershopId" />
         <TeamSection :barbershop-id="barbershopId" />
         <CommissionCatalogSection :barbershop-id="barbershopId" />
-        <BarbershopCharges :barbershop-id="barbershopId" />
+        <BarbershopCharges
+          :barbershop-id="barbershopId"
+          as="manager"
+        />
+        <ClientBlocks :barbershop-id="barbershopId" />
         <InviteSection :barbershop-id="barbershopId" />
       </template>
     </div>

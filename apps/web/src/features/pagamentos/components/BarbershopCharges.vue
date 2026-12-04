@@ -4,16 +4,31 @@ import type { OnSitePaymentMethod, OutstandingChargeReason } from '@shavey/contr
 import { formErrorsFrom } from '@/features/conta/form-errors'
 import { formatDayMonth, formatTime } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
-import { useBarbershopCharges, useSettleCharge } from '../queries'
+import { useBarbershopCharges, useBlockMutations, useSettleCharge } from '../queries'
 
 /**
  * Cobranças em aberto da barbearia (spec 004, R9): o gerente vê todas; o barbeiro, as dos
  * atendimentos dele. Quem recebeu no local registra a quitação com a forma de pagamento.
  */
-const props = defineProps<{ barbershopId: string }>()
+const props = defineProps<{
+  barbershopId: string
+  /** R10: o gerente bloqueia na barbearia; o barbeiro, só para ele. */
+  as: 'manager' | 'barber'
+}>()
 
 const { data, isPending, isError, refetch } = useBarbershopCharges(() => props.barbershopId)
 const settle = useSettleCharge(() => props.barbershopId)
+const { block } = useBlockMutations(() => props.barbershopId)
+
+async function blockClient(chargeId: string, clientName: string) {
+  feedback.value = null
+  try {
+    await block.mutateAsync({ chargeId, scope: props.as === 'manager' ? 'barbershop' : 'barber' })
+    feedback.value = { kind: 'ok', message: `${clientName} bloqueado.` }
+  } catch (failure) {
+    feedback.value = { kind: 'error', message: formErrorsFrom(failure).general ?? 'Não deu certo. Tente de novo.' }
+  }
+}
 
 const settling = ref<{ chargeId: string; method: OnSitePaymentMethod } | null>(null)
 const feedback = ref<{ kind: 'ok' | 'error'; message: string } | null>(null)
@@ -142,14 +157,26 @@ const smallButton =
             Cancelar
           </button>
         </div>
-        <button
+        <div
           v-else
-          type="button"
-          :class="[smallButton, 'self-start']"
-          @click="settling = { chargeId: charge.id, method: 'cash' }"
+          class="flex flex-wrap gap-2"
         >
-          Registrar quitação
-        </button>
+          <button
+            type="button"
+            :class="smallButton"
+            @click="settling = { chargeId: charge.id, method: 'cash' }"
+          >
+            Registrar quitação
+          </button>
+          <button
+            type="button"
+            :class="smallButton"
+            :disabled="block.isPending.value"
+            @click="blockClient(charge.id, charge.clientName)"
+          >
+            {{ as === 'manager' ? 'Bloquear na barbearia' : 'Bloquear para mim' }}
+          </button>
+        </div>
       </li>
     </ul>
     <p
