@@ -4,6 +4,7 @@ import type { Db } from '../../shared/db/prisma'
 import { noSettlementYet } from './adapters/no-settlement-yet'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
 import { createPrismaClosureRepository } from './adapters/prisma-closure-repository'
+import { closeSchedule } from './app/closure'
 import type {
   AgendaPorts,
   BarberNames,
@@ -49,8 +50,8 @@ export type AgendaModuleOptions = {
 /** Sem provedor de pagamento configurado: o online responde "indisponível" (e o agendamento é cancelado). */
 const paymentUnavailable: OnlineCheckout = { start: async () => ({ ok: false, error: 'PAYMENT_UNAVAILABLE' }) }
 
-export function createAgendaModule(options: AgendaModuleOptions) {
-  const ports: AgendaPorts = {
+function agendaPorts(options: AgendaModuleOptions): AgendaPorts {
+  return {
     catalog: options.catalog,
     appointments: createPrismaAppointmentRepository(options.db),
     closures: createPrismaClosureRepository(options.db),
@@ -61,6 +62,25 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     commissions: options.commissions,
     clock: options.clock,
   }
+}
+
+/**
+ * Para o aceite de diária do módulo barbearias (ADR-0026): os agendamentos do barbeiro no período e
+ * o fechamento de agenda (R13), que cancela os agendamentos do trecho pelo barbeiro (100%).
+ */
+export function createGigSchedule(options: AgendaModuleOptions) {
+  const ports = agendaPorts(options)
+  return {
+    activeAppointments: (input: { userId: string; from: Date; to: Date }) =>
+      ports.appointments.listActiveForBarber({ barberUserId: input.userId, from: input.from, to: input.to }),
+    async close(input: { userId: string; barbershopId: string; startsAt: Date; endsAt: Date }) {
+      await closeSchedule(ports, input)
+    },
+  }
+}
+
+export function createAgendaModule(options: AgendaModuleOptions) {
+  const ports = agendaPorts(options)
 
   return {
     register(app: FastifyInstance) {

@@ -68,6 +68,8 @@ export type EntryRecord = {
 export interface CommissionRepository {
   listRules(barbershopId: string): Promise<RuleRecord[]>
   findRule(input: { barbershopId: string; ruleId: string }): Promise<RuleRecord | null>
+  /** Nomes das regras pelos ids, de qualquer barbearia (convite de diária). */
+  ruleNames(ruleIds: readonly string[]): Promise<Map<string, string>>
   createRule(input: { barbershopId: string; rule: NewCatalogRule }): Promise<RuleRecord>
   /** Ativações de um vínculo, da mais recente para a mais antiga, com a regra do catálogo. */
   listActivations(membershipId: string): Promise<ActivationRecord[]>

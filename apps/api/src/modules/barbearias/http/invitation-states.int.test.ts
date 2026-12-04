@@ -191,6 +191,7 @@ describe('expiração, recusa e cancelamento (R12, R13)', () => {
         kind: 'barber',
         isExclusive: true,
         expiresAt: new Date('2026-11-28T10:00:00-03:00').toISOString(),
+        gig: null,
       },
     ])
 

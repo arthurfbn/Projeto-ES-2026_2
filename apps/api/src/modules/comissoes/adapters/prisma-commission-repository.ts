@@ -100,6 +100,11 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
       return row ? toRule(row) : null
     },
 
+    async ruleNames(ruleIds) {
+      const rows = await db.commissionRule.findMany({ where: { id: { in: [...ruleIds] } }, select: { id: true, name: true } })
+      return new Map(rows.map((row) => [row.id, row.name]))
+    },
+
     async createRule({ barbershopId, rule }) {
       const { terms } = rule
       const row = await db.commissionRule.create({

@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /** Avisos dentro do sistema (spec 004, R5; ADR-0019): sem e-mail nem push (ADR-0010). */
 
-export const noticeKindSchema = z.enum(['appointment_cancelled'])
+export const noticeKindSchema = z.enum(['appointment_cancelled', 'gig_invitation'])
 
 export const noticeSchema = z.object({
   id: z.uuid(),

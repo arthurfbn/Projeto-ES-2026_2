@@ -95,6 +95,14 @@ model BarbershopManager {
 }
 
 /// Vínculo (BarberMembership): relação formal entre barbeiro e barbearia (ODS 8, meta 8.3).
+/// Tipo do vínculo (ADR-0026): o de sempre ou o criado pelo aceite de uma diária.
+enum MembershipKind {
+  fixed
+  gig
+
+  @@map("membership_kind")
+}
+
 model BarberMembership {
   id                  String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   barbershopId        String         @map("barbershop_id") @db.Uuid
@@ -108,6 +116,8 @@ model BarberMembership {
   isExclusive         Boolean        @map("is_exclusive")
   acceptsAppointments Boolean        @map("accepts_appointments")
   isActive            Boolean        @map("is_active")
+  /// Diária nunca é exclusiva (CHECK no banco).
+  kind                MembershipKind @default(fixed)
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   allowedShifts       AllowedShift[]
@@ -152,6 +162,7 @@ model Service {
 enum InvitationKind {
   barber
   manager
+  gig
 
   @@map("invitation_kind")
 }
@@ -169,21 +180,28 @@ enum InvitationStatus {
 
 /// Convite: gerente propõe a um usuário já cadastrado entrar como barbeiro (vínculo) ou gerente.
 model Invitation {
-  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  barbershopId    String           @map("barbershop_id") @db.Uuid
-  barbershop      Barbershop       @relation(fields: [barbershopId], references: [id], onDelete: Restrict)
-  inviteeUserId   String           @map("invitee_user_id") @db.Uuid
-  invitee         User             @relation("InvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
-  invitedByUserId String           @map("invited_by_user_id") @db.Uuid
-  invitedBy       User             @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
-  kind            InvitationKind
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId     String           @map("barbershop_id") @db.Uuid
+  barbershop       Barbershop       @relation(fields: [barbershopId], references: [id], onDelete: Restrict)
+  inviteeUserId    String           @map("invitee_user_id") @db.Uuid
+  invitee          User             @relation("InvitationInvitee", fields: [inviteeUserId], references: [id], onDelete: Restrict)
+  invitedByUserId  String           @map("invited_by_user_id") @db.Uuid
+  invitedBy        User             @relation("InvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  kind             InvitationKind
   /// Exclusividade proposta (só convite de barbeiro; CHECK no banco).
-  isExclusive     Boolean          @map("is_exclusive")
-  status          InvitationStatus @default(pending)
-  expiresAt       DateTime         @map("expires_at") @db.Timestamptz
-  respondedAt     DateTime?        @map("responded_at") @db.Timestamptz
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  isExclusive      Boolean          @map("is_exclusive")
+  status           InvitationStatus @default(pending)
+  expiresAt        DateTime         @map("expires_at") @db.Timestamptz
+  respondedAt      DateTime?        @map("responded_at") @db.Timestamptz
+  /// Diária (ADR-0026): data de São Paulo, início e fim em minutos do dia e a regra de comissão
+  /// proposta (da mesma barbearia, pela FK composta). Todos ou nenhum, só no convite de diária (CHECK).
+  gigDate          DateTime?        @map("gig_date") @db.Date
+  gigStartMinute   Int?             @map("gig_start_minute") @db.SmallInt
+  gigEndMinute     Int?             @map("gig_end_minute") @db.SmallInt
+  commissionRuleId String?          @map("commission_rule_id") @db.Uuid
+  commissionRule   CommissionRule?  @relation(fields: [commissionRuleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([barbershopId, status])
   @@index([inviteeUserId, status])
@@ -419,6 +437,7 @@ model CommissionRule {
 
   activations CommissionActivation[]
   entries     CommissionEntry[]
+  invitations Invitation[]
 
   @@unique([id, barbershopId])
   @@index([barbershopId, createdAt])
@@ -490,6 +509,7 @@ model PaymentEvent {
 
 enum NoticeKind {
   appointment_cancelled
+  gig_invitation
 
   @@map("notice_kind")
 }

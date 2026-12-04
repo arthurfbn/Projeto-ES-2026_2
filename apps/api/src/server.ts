@@ -1,5 +1,5 @@
 import { buildApp } from './app'
-import { createAgendaModule, createAppointmentPaymentState } from './modules/agenda'
+import { createAgendaModule, createAppointmentPaymentState, createGigSchedule } from './modules/agenda'
 import { createNoticePublisher, createNoticesModule } from './modules/avisos'
 import {
   createBarbershopProfilesQuery,
@@ -7,7 +7,7 @@ import {
   createBookingCatalog,
   createCommissionCatalog,
 } from './modules/barbearias'
-import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
+import { createCommissionLedger, createCommissionsModule, createGigCommissions } from './modules/comissoes'
 import {
   createOnlineCheckout,
   createPaymentsModule,
@@ -54,6 +54,17 @@ const identity = createIdentityModule({ db, clock: systemClock, profiles: create
 const users = createUserDirectory(db)
 // Stripe de teste (ADR-0007): sem as chaves, o pagamento online responde "indisponível".
 const paymentGateway = config.stripe ? createStripeGateway(config.stripe.secretKey) : null
+const notices = createNoticePublisher(db)
+const agendaOptions = {
+  db,
+  clock: systemClock,
+  requireUser: identity.requireUser,
+  catalog: createBookingCatalog(db),
+  users,
+  notices,
+  checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+  commissions: createCommissionLedger(db),
+}
 
 const app = await buildApp({
   probe: createPrismaDatabaseProbe(db),
@@ -68,17 +79,10 @@ const app = await buildApp({
       clock: systemClock,
       requireUser: identity.requireUser,
       users,
+      // Diária (ADR-0026): o aceite fecha a agenda (agenda) e ativa a regra (comissões).
+      gig: { schedule: createGigSchedule(agendaOptions), commissions: createGigCommissions(db), notices },
     }),
-    createAgendaModule({
-      db,
-      clock: systemClock,
-      requireUser: identity.requireUser,
-      catalog: createBookingCatalog(db),
-      users,
-      notices: createNoticePublisher(db),
-      checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
-      commissions: createCommissionLedger(db),
-    }),
+    createAgendaModule(agendaOptions),
     createPaymentsModule({
       db,
       clock: systemClock,
