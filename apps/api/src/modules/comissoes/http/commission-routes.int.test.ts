@@ -18,6 +18,7 @@ import {
   createCommissionCatalog,
 } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
+import { createReviewRatings } from '../../agenda'
 import { createPaymentTips } from '../../pagamentos'
 import { createCommissionsModule } from '../index'
 
@@ -49,6 +50,7 @@ async function makeApp(clock: Clock = december) {
         catalog: createCommissionCatalog(db),
         users,
         tips: createPaymentTips(db),
+        ratings: createReviewRatings(db),
       }),
     ],
   })

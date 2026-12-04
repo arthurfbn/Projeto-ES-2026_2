@@ -203,6 +203,14 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
       return rows.map(toEntry)
     },
 
+    async dashboardEntries({ membershipIds, fromDay, toDay }) {
+      if (membershipIds.length === 0) return []
+      return db.commissionEntry.findMany({
+        where: { membershipId: { in: [...membershipIds] }, attendedOn: { gte: fromDate(fromDay), lt: fromDate(toDay) } },
+        select: { appointmentId: true, barbershopId: true, serviceId: true, baseCents: true, commissionCents: true },
+      })
+    },
+
     async endActivation({ activationId, endsOn }) {
       const row = await db.commissionActivation.update({
         where: { id: activationId },

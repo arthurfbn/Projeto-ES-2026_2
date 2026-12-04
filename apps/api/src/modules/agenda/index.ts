@@ -15,6 +15,9 @@ export type { BookingCatalog, CommissionLedger, OnlineCheckout, ServiceOffer } f
 /** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
 export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
 
+/** Nota das avaliações por atendimento, para o painel do barbeiro (R20). */
+export { createPrismaReviewRatings as createReviewRatings } from './adapters/prisma-review-ratings'
+
 export type AgendaModuleOptions = {
   db: Db
   clock: Clock
