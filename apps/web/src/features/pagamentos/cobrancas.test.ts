@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import type {
   BarbershopChargesResponse,
+  ChargeDisputeListResponse,
   ClientBlockListResponse,
   MeResponse,
   OutstandingChargesResponse,
@@ -12,6 +13,7 @@ import type {
 import { goToExternal } from '@/lib/navigation'
 import { renderRoute, settle, waitUntil } from '@/test/render'
 import BarbershopCharges from './components/BarbershopCharges.vue'
+import ChargeDisputes from './components/ChargeDisputes.vue'
 import ClientBlocks from './components/ClientBlocks.vue'
 
 const mountWithQuery = <P extends object>(component: Parameters<typeof mount>[0], props: P) => {
@@ -46,6 +48,7 @@ const noShow: OutstandingChargesResponse = {
       createdAt: '2026-11-30T13:05:00.000Z',
       barbershop: { id: '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11', name: 'Navalha' },
       appointment: { id: '5a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d', startsAt: '2026-11-30T13:00:00.000Z', serviceName: 'Corte' },
+      dispute: null,
     },
   ],
   totalCents: 5000,
@@ -211,6 +214,78 @@ describe('bloqueio manual (spec 004, R10, R11)', () => {
     await waitUntil(() => wrapper.text().includes('Nenhum cliente bloqueado.'))
 
     expect(removed).toEqual(['2e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a71'])
+    wrapper.unmount()
+  })
+})
+
+describe('contestação (spec 004, R12)', () => {
+  const chargeId = noShow.charges[0]?.id ?? ''
+
+  it('no Início, o cliente contesta com um comentário; depois vê "Contestação em análise"', async () => {
+    api(noShow)
+    let current = noShow
+    const opened: unknown[] = []
+    server.use(
+      http.get('*/api/me/outstanding-charges', () => HttpResponse.json(current)),
+      http.post(`*/api/outstanding-charges/${chargeId}/disputes`, async ({ request }) => {
+        opened.push(await request.json())
+        const dispute = { id: '3f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b82', status: 'open' as const }
+        current = { ...noShow, charges: noShow.charges.map((charge) => ({ ...charge, dispute })) }
+        return HttpResponse.json({ dispute }, { status: 201 })
+      }),
+    )
+    const { wrapper } = await renderRoute('/')
+    await waitUntil(() => wrapper.find('[data-testid="outstanding-charges"]').exists())
+
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Contestar')?.trigger('click')
+    await settle()
+    await wrapper.get('textarea').setValue('Paguei em dinheiro ao Léo.')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Enviar contestação')?.trigger('click')
+    await waitUntil(() => wrapper.text().includes('Contestação em análise'))
+
+    expect(opened).toEqual([{ note: 'Paguei em dinheiro ao Léo.' }])
+    expect(wrapper.findAll('button').some((candidate) => candidate.text() === 'Contestar')).toBe(false)
+  })
+
+  it('CA8: na Gestão, o gerente vê o que o cliente disse e aceita informando a forma de pagamento', async () => {
+    const shopId = '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11'
+    const charge = noShow.charges[0]
+    if (!charge) throw new Error('sem cobrança')
+    let disputes: ChargeDisputeListResponse['disputes'] = [
+      {
+        id: '3f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b82',
+        status: 'open',
+        note: 'Paguei em dinheiro ao Léo.',
+        createdAt: '2026-11-30T13:20:00.000Z',
+        client: { id: '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'Zé' },
+        charge: {
+          id: charge.id,
+          amountCents: charge.amountCents,
+          reason: charge.reason,
+          createdAt: charge.createdAt,
+          barbershop: charge.barbershop,
+          appointment: charge.appointment,
+        },
+      },
+    ]
+    const decided: unknown[] = []
+    server.use(
+      http.get(`*/api/barbershops/${shopId}/disputes`, () => HttpResponse.json({ disputes })),
+      http.post(`*/api/barbershops/${shopId}/disputes/:disputeId/accept`, async ({ request, params }) => {
+        decided.push({ disputeId: params.disputeId, body: await request.json() })
+        disputes = []
+        return HttpResponse.json({ dispute: { id: params.disputeId, status: 'accepted' } })
+      }),
+    )
+    const wrapper = mountWithQuery(ChargeDisputes, { barbershopId: shopId })
+    await waitUntil(() => wrapper.text().includes('Zé'))
+
+    expect(wrapper.text()).toContain('Paguei em dinheiro ao Léo.')
+    await wrapper.get('select').setValue('pix')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Aceitar')?.trigger('click')
+    await waitUntil(() => wrapper.text().includes('Nenhuma contestação para decidir.'))
+
+    expect(decided).toEqual([{ disputeId: '3f6a7b8c-9d0e-4f1a-8b2c-3d4e5f6a7b82', body: { method: 'pix' } }])
     wrapper.unmount()
   })
 })

@@ -1,8 +1,11 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { CreateBlockRequest, SettleChargeRequest } from '@shavey/contracts'
+import type { AcceptDisputeRequest, CreateBlockRequest, OpenDisputeRequest, SettleChargeRequest } from '@shavey/contracts'
 import {
   createClientBlock,
+  decideDispute,
+  fetchChargeDisputes,
+  openDispute,
   fetchBarbershopCharges,
   fetchClientBlocks,
   fetchOutstandingCharges,
@@ -67,4 +70,36 @@ export function useBlockMutations(barbershopId: MaybeRefOrGetter<string>) {
       onSettled: refresh,
     }),
   }
+}
+
+/** R12: contestar recarrega as cobranças do cliente (a cobrança passa a mostrar "em análise"). */
+export function useOpenDispute() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ chargeId, ...input }: OpenDisputeRequest & { chargeId: string }) => openDispute(chargeId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: outstandingChargesQueryKey }),
+  })
+}
+
+const disputesKey = (barbershopId: string) => ['charge-disputes', barbershopId] as const
+
+export function useChargeDisputes(barbershopId: MaybeRefOrGetter<string>) {
+  return useQuery({
+    queryKey: computed(() => disputesKey(toValue(barbershopId))),
+    queryFn: ({ signal }) => fetchChargeDisputes(toValue(barbershopId), signal),
+  })
+}
+
+/** R12: decidir recarrega as contestações e as cobranças (aceita quita a cobrança). */
+export function useDisputeDecision(barbershopId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (
+      input: { disputeId: string } & ({ action: 'accept'; body: AcceptDisputeRequest } | { action: 'reject' }),
+    ) => decideDispute(toValue(barbershopId), input.disputeId, input),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: disputesKey(toValue(barbershopId)) })
+      await queryClient.invalidateQueries({ queryKey: outstandingChargesQueryKey })
+    },
+  })
 }
