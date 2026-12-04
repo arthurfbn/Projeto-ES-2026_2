@@ -4,11 +4,15 @@ import { saoPauloDate } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 import { loadBookingContext } from './slots'
 
-export type BookedAppointment = AppointmentRecord & { barberName: string }
+export type BookedAppointment = AppointmentRecord & { barberName: string; checkoutUrl: string | null }
+
+type BookingError = 'SERVICE_NOT_FOUND' | 'SLOT_NOT_AVAILABLE' | 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'
 
 /**
  * R9–R11: o cliente agenda um horário livre, com um barbeiro ou com "qualquer barbeiro". O core
  * confere que o horário ainda é livre; a constraint do banco resolve a corrida entre dois clientes.
+ * R10, R16: online nasce pendente, segura o horário e abre o pagamento (preço + gorjeta); se o
+ * pagamento não abre, o agendamento é cancelado na hora e o horário volta a ficar livre.
  */
 export async function bookAppointment(
   ports: AgendaPorts,
@@ -19,8 +23,11 @@ export async function bookAppointment(
     membershipId?: string
     startsAt: Date
     paymentMethod: PaymentMethod
+    tipCents?: number
+    /** Endereço da web de onde o cliente agendou, para voltar do pagamento. */
+    webBaseUrl: string
   },
-): Promise<Result<BookedAppointment, 'SERVICE_NOT_FOUND' | 'SLOT_NOT_AVAILABLE'>> {
+): Promise<Result<BookedAppointment, BookingError>> {
   const context = await loadBookingContext(ports, { ...input, date: saoPauloDate(input.startsAt) })
   if (!context) return fail('SERVICE_NOT_FOUND')
 
@@ -38,5 +45,29 @@ export async function bookAppointment(
     bookedAt: ports.clock.now(),
   })
   if (!created.ok) return created
-  return ok({ ...created.value, barberName: barber.name })
+  const appointment = created.value
+  if (input.paymentMethod !== 'online') return ok({ ...appointment, barberName: barber.name, checkoutUrl: null })
+
+  const checkout = await ports.checkout.start({
+    barbershopId: input.barbershopId,
+    appointmentId: appointment.id,
+    priceCents: appointment.priceCents,
+    tipCents: input.tipCents ?? 0,
+    description: `Agendamento com ${barber.name}`,
+    successUrl: `${input.webBaseUrl}/pagamento/concluido?agendamento=${appointment.id}`,
+    cancelUrl: `${input.webBaseUrl}/barbearias/${input.barbershopId}/pagina`,
+  })
+  if (!checkout.ok) {
+    // O pagamento online não abriu: cancelado pelo sistema, com 100% (spec 004, R2), e o horário volta a ficar livre.
+    await ports.appointments.cancel({
+      appointmentId: appointment.id,
+      from: 'pending',
+      cancelledAt: ports.clock.now(),
+      cancelledBy: 'system',
+      cancelledByUserId: null,
+      refundablePercentage: 100,
+    })
+    return checkout
+  }
+  return ok({ ...appointment, barberName: barber.name, checkoutUrl: checkout.value.checkoutUrl })
 }

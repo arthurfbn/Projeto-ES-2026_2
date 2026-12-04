@@ -12,6 +12,7 @@ import { createDb } from '../../../shared/db/prisma'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createNoticePublisher } from '../../avisos'
+import { createCommissionLedger } from '../../comissoes'
 import { createAgendaModule } from '../index'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -36,7 +37,15 @@ async function makeApp() {
     modules: [
       identity,
       createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
-      createAgendaModule({ db, clock, requireUser: identity.requireUser, catalog: createBookingCatalog(db), users, notices: createNoticePublisher(db) }),
+      createAgendaModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        commissions: createCommissionLedger(db),
+        notices: createNoticePublisher(db),
+      }),
     ],
   })
 }
@@ -220,7 +229,7 @@ describe('agendar pagando no local (R9–R11)', () => {
     expect(await db.appointment.count()).toBe(0)
   })
 
-  it('só para quem entrou; serviço de outra barbearia é 404; pagamento online ainda não é aceito', async () => {
+  it('só para quem entrou; serviço de outra barbearia é 404; online sem provedor de pagamento configurado é 503', async () => {
     const app = await makeApp()
     const shop = await navalha(app)
     const ze = await signUp(app, 'Zé', 'ze@exemplo.com')
@@ -252,6 +261,7 @@ describe('agendar pagando no local (R9–R11)', () => {
       startsAt: at('10:00'),
       paymentMethod: 'online',
     })
-    expect(online.statusCode).toBe(400)
+    expect(online.statusCode).toBe(503)
+    expect(online.json()).toMatchObject({ error: 'PAYMENT_UNAVAILABLE' })
   })
 })

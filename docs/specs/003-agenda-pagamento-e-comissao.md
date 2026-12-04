@@ -35,8 +35,11 @@ Busca, Barbearia agendável, Página da barbearia, Recentes, Agenda, Horário li
 - R17. O webhook é a fonte da verdade e é idempotente por `(provider, provider_event_id)` (ADR-0007, ADR-0017).
 
 **Comissão**
-- R18. O gerente cadastra regras no vínculo: percentual (0–100%), fixa (centavos por atendimento) ou escalonada (faixas com limite em centavos e percentual); geral ou por serviço; vigência com início obrigatório e fim opcional; sem sobrepor regra do mesmo escopo.
-- R19. Ao concluir **e** pagar um atendimento, nasce um lançamento de comissão: vale a regra do serviço vigente na data do atendimento; senão, a geral. Base = preço congelado (sem gorjeta). Escalonada geral: faixas sobre o faturamento do mês do barbeiro na barbearia (todos os serviços); por serviço: só daquele serviço; cálculo marginal e incremental (ADR-0014).
+- R18. _(Revisada em 02/12, ADR-0025.)_ O gerente cadastra regras no **catálogo da barbearia**: nome; percentual (0–100%, até duas casas), fixa (centavos por atendimento) ou escalonada (faixas com limite em centavos e percentual); geral ou por serviço; duração em dias ou sem fim; dias da semana opcionais. A regra não é editada.
+- R18a. O gerente **ativa** uma regra para um ou vários barbeiros a partir de uma data (hoje ou depois); a ativação dura o que a regra define, pode ser encerrada antes e a regra pode ser ativada de novo depois.
+- R18b. Ativação que **desfavorece** o barbeiro vira **proposta de comissão**: só vale com o aceite dele; sem resposta até o início, cai. Favorável (paga igual ou mais em cada serviço dele, pelos preços atuais) vale direto, com aviso. Sem comissão nenhuma, a primeira vale direto.
+- R18c. Propostas pendentes aparecem no Início e na página do vínculo, com Aceitar/Recusar.
+- R19. Ao concluir **e** pagar um atendimento, nasce um lançamento de comissão. Vale a ativação do escopo do serviço antes da geral; só as que valem naquele dia da semana; no mesmo escopo, a que começou por último (ADR-0025). Base = preço congelado (sem gorjeta). Escalonada geral: faixas sobre o faturamento do mês do barbeiro na barbearia (todos os serviços); por serviço: só daquele serviço; cálculo marginal e incremental (ADR-0014).
 - R20. Sem regra vigente: lançamento de valor zero marcado "sem regra".
 - R21. Barbeiro vê os lançamentos do mês e os totais (comissão e gorjetas) na página do vínculo; o gerente, o mesmo por barbeiro na Equipe.
 
@@ -53,7 +56,11 @@ Busca, Barbearia agendável, Página da barbearia, Recentes, Agenda, Horário li
 - CA10 (R13) Given confirmado às 10:00, When o barbeiro inicia às 09:40, Then erro; às 09:45, Then em atendimento; When marca não compareceu antes das 10:00, Then erro.
 - CA11 (R14) Given em atendimento pago no local, When conclui sem informar a forma, Then erro; When informa Pix e gorjeta R$ 5, Then concluído com pagamento de preço congelado + gorjeta.
 - CA12 (R10, R16, R17) Given agendamento online com gorjeta R$ 5, When o Stripe confirma, Then confirmado e pagamento com preço e gorjeta separados; When o mesmo evento chega de novo, Then nada muda; When a sessão expira, Then cancelado por expiração e o horário volta a ficar livre.
-- CA13 (R18) Given regra geral de 40% vigente, When o gerente cria outra geral com vigência que se cruza, Then erro.
+- CA13 (R18a, R19) _(revisado em 02/12)_ Given "Padrão 40%" geral sem fim ativa para o Léo e "Fim de ano 50%" geral de 31 dias ativada em 01/12, When ele atende em 10/12, Then vale 50%; When atende em 05/01, Then volta a valer 40% sem novo aceite.
+- CA13b (R18) Given a regra "Padrão 40%" no catálogo, When o gerente a ativa para Léo e Bia de uma vez, Then os dois têm a ativação no histórico do vínculo.
+- CA13c (R18b) Given Léo em 40%, When o gerente ativa "Promo 35%" para ele, Then vira proposta pendente e ele segue em 40% até aceitar; When ativa "50%", Then vale direto e ele recebe um aviso.
+- CA13d (R18b) Given proposta pendente com início em 10/12, When o Léo não responde até 10/12, Then ela cai e ele segue na comissão atual.
+- CA13e (R19) Given "Terça 50%" geral só às terças e "Padrão 40%", When atende numa terça, Then 50%; numa quarta, Then 40%.
 - CA14 (R19) Given regra por serviço "Corte" fixa R$ 15 e geral 40%, When conclui e paga um Corte de R$ 50 e uma Barba de R$ 30, Then lançamentos de R$ 15 e R$ 12.
 - CA15 (R19) Given geral escalonada 40% até R$ 3.000 e 50% acima, faturamento do mês R$ 2.900, When conclui e paga R$ 200, Then comissão = 0,40 × 100 + 0,50 × 100 = R$ 90.
 - CA16 (R20) Given vínculo sem regra, When conclui e paga, Then lançamento de R$ 0 marcado "sem regra".
@@ -84,6 +91,9 @@ Nenhuma.
 - #47 iniciar, concluir e não compareceu, com pagamento no local (R13, R14) — depende de #46
 
 **Arthur** (podem depender do Bruno):
-- #48 regras de comissão no vínculo (R18) — sem dependência, pode começar já
+- #48 catálogo de regras de comissão e ativação por barbeiro (R18, R18a; revisada em 02/12, ADR-0025) — sem dependência
+  - #81 proposta de comissão com aceite do barbeiro (R18b, R18c) — depende da #48 e dos avisos (#76)
+  - #82 regra só em certos dias da semana (R18, R19, CA13e) — depende da #48
+  - tipos de regra e cálculo escalonado já em PR próprio (destrava a diária #69 e a #50)
 - #49 pagamento online com Stripe, gorjeta e expiração (R10, R16, R17) — depende de #45, #47
 - #50 lançamento de comissão ao concluir e pagar (R19–R21) — depende de #48, #47, #49
