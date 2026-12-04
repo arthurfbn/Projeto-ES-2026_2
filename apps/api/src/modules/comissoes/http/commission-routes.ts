@@ -5,6 +5,8 @@ import {
   barberDashboardQuerySchema,
   dashboardErrorMessages,
   type BarberDashboardResponse,
+  managerDashboardQuerySchema,
+  type ManagerDashboardResponse,
   commissionEntriesQuerySchema,
   commissionErrorMessages,
   createCommissionRuleRequestSchema,
@@ -25,7 +27,7 @@ import {
   listCatalog,
   listOwnActivations,
 } from '../app/commissions'
-import { barberDashboardOf } from '../app/dashboard'
+import { barberDashboardOf, managerDashboardOf } from '../app/dashboard'
 import { listEntries, listOwnEntries } from '../app/entries'
 import type { CommissionPorts } from '../app/ports'
 
@@ -163,6 +165,21 @@ export function registerCommissionRoutes(
       return reply.code(result.error === 'BARBERSHOP_NOT_FOUND' ? 404 : 400).send(body)
     }
     const body: BarberDashboardResponse = result.value
+    return reply.send(body)
+  })
+
+  // R21: painel do gerente: uma barbearia que ele gerencia, ou o geral.
+  app.get('/me/manager-dashboard', auth, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+    const query = managerDashboardQuerySchema.safeParse(request.query)
+    if (!query.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Filtro inválido.' })
+
+    const result = await managerDashboardOf(ports, { userId: request.user.id, ...query.data })
+    if (!result.ok) {
+      const body = { error: result.error, message: dashboardErrorMessages[result.error] }
+      return reply.code(result.error === 'NOT_A_MANAGER' ? 403 : 400).send(body)
+    }
+    const body: ManagerDashboardResponse = result.value
     return reply.send(body)
   })
 

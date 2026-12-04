@@ -3,6 +3,7 @@ import {
   appointmentResponseSchema,
   barbershopResponseSchema,
   barberDashboardResponseSchema,
+  managerDashboardResponseSchema,
   commissionEntryListResponseSchema,
   commissionRuleResponseSchema,
   sentInvitationResponseSchema,
@@ -11,7 +12,7 @@ import {
 import { buildApp } from '../../../app'
 import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
-import { createAgendaModule, createReviewRatings } from '../../agenda'
+import { createAgendaModule, createAttendanceCounts, createReviewRatings } from '../../agenda'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -61,6 +62,7 @@ async function makeApp(clock: Clock = sundayNight) {
         users,
         tips: createPaymentTips(db),
         ratings: createReviewRatings(db),
+        attendance: createAttendanceCounts(db),
       }),
     ],
   })
@@ -373,5 +375,65 @@ describe('painel do barbeiro (R20)', () => {
     expect((await dashboard(leo, `?barbershopId=${capital}`)).statusCode).toBe(404)
     expect((await dashboard(ana, `?barbershopId=${shopId}`)).statusCode).toBe(404)
     expect((await dashboard(leo, '?from=2026-11-30&to=2026-11-01')).statusCode).toBe(400)
+  })
+})
+
+describe('painel do gerente (R21)', () => {
+  const managerDashboard = async (token: string, query = '') =>
+    call(await makeApp(fixedClock(at('18:00'))), token, 'GET', `/me/manager-dashboard${query}`)
+
+  it('CA15: faturamento e comissão de cada barbeiro, resultado, margem, cancelamentos e não comparecimentos', async () => {
+    const { leo, bia, shopId, corte, barba, memberships, book, activate } = await scenario()
+    await activate({ name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }, memberships.leo)
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+    await attend(leo, await book(memberships.leo, corte, '10:00'), '10:00', { method: 'cash' })
+    await attend(bia, await book(memberships.bia, barba, '10:00'), '10:00', { method: 'cash' })
+    const noShow = await book(memberships.bia, corte, '11:00')
+    await call(await makeApp(fixedClock(at('11:05'))), bia, 'POST', `/appointments/${noShow}/no-show`, {})
+    // Cancelamento pelo cliente é a #62 (semana 3); aqui o status basta para a contagem.
+    const cancelled = await book(memberships.leo, corte, '11:00')
+    await db.appointment.update({ where: { id: cancelled }, data: { status: 'cancelled' } })
+
+    const response = await managerDashboard(leo, `?barbershopId=${shopId}`)
+
+    expect(response.statusCode).toBe(200)
+    const body = managerDashboardResponseSchema.parse(response.json())
+    expect(body.totals).toEqual({
+      revenueCents: 13000,
+      commissionCents: 4000,
+      resultCents: 9000,
+      // 9000 / 13000 = 69,23%.
+      marginBp: 6923,
+      completedCount: 3,
+      cancelledCount: 1,
+      noShowCount: 1,
+    })
+    expect(body.barbers.map((barber) => [barber.name, barber.revenueCents, barber.commissionCents, barber.completedCount])).toEqual([
+      ['Léo', 10000, 4000, 2],
+      ['Bia', 3000, 0, 1],
+    ])
+    expect(body.barbershops).toEqual([{ id: shopId, name: 'Navalha' }])
+  })
+
+  it('geral soma as barbearias que ele gerencia; sem barbearia pedida, o geral', async () => {
+    const { leo, corte, memberships, book } = await scenario()
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+
+    const body = managerDashboardResponseSchema.parse((await managerDashboard(leo)).json())
+
+    expect(body).toMatchObject({ barbershopId: null, from: '2026-11-01', to: '2026-11-30', totals: { revenueCents: 5000 } })
+  })
+
+  it('CA15: quem não é gerente da barbearia recebe 403; o geral de outro gerente não traz esta barbearia', async () => {
+    const { bia, ana, shopId, leo, corte, memberships, book } = await scenario()
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+
+    expect((await managerDashboard(bia, `?barbershopId=${shopId}`)).statusCode).toBe(403)
+    expect((await managerDashboard(bia)).statusCode).toBe(403)
+    expect((await managerDashboard(ana, `?barbershopId=${shopId}`)).statusCode).toBe(403)
+
+    const anaGeneral = managerDashboardResponseSchema.parse((await managerDashboard(ana)).json())
+    expect(anaGeneral.totals.revenueCents).toBe(0)
+    expect(anaGeneral.barbershops.map((shop) => shop.name)).toEqual(['Capital'])
   })
 })
