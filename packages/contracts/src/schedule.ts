@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { appointmentStatusSchema, paymentMethodSchema } from './appointments'
+import { reviewSchema } from './reviews'
 
 /** Agenda (spec 003, R4, R12, R15; ADR-0022). Horários em ISO 8601 (UTC); a tela mostra em São Paulo. */
 
@@ -19,9 +20,22 @@ export const scheduleAppointmentSchema = z.object({
 
 export const scheduleRoleSchema = z.enum(['client', 'barber'])
 
-/** GET /me/appointments?como=cliente — de hoje em diante; `role` diz se marcou ou atende. */
-export const myAppointmentsQuerySchema = z.object({ como: z.literal('cliente').optional() }).strict()
-export const myAppointmentSchema = scheduleAppointmentSchema.extend({ role: scheduleRoleSchema })
+/** Quantos agendamentos anteriores a Agenda mostra (os mais recentes). */
+export const PAST_APPOINTMENTS_LIMIT = 50
+
+/**
+ * GET /me/appointments?como=cliente&quando=anteriores — sem `quando`, de hoje em diante; com
+ * `quando=anteriores`, os que começaram antes de hoje, do mais recente ao mais antigo (até
+ * PAST_APPOINTMENTS_LIMIT). `role` diz se marcou ou atende.
+ */
+export const myAppointmentsQuerySchema = z
+  .object({ como: z.literal('cliente').optional(), quando: z.literal('anteriores').optional() })
+  .strict()
+export const myAppointmentSchema = scheduleAppointmentSchema.extend({
+  role: scheduleRoleSchema,
+  /** R19: avaliação do cliente; null = ainda não avaliado (ou não concluído). */
+  review: reviewSchema.nullable(),
+})
 export const myAppointmentsResponseSchema = z.object({ appointments: z.array(myAppointmentSchema) })
 
 /** GET /barbershops/:barbershopId/appointments?date=AAAA-MM-DD — só gerente da barbearia. */
