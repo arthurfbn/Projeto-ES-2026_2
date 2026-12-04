@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLogout, useMe } from '@/features/conta/queries'
 import AppHeader from './AppHeader.vue'
@@ -14,11 +15,15 @@ const { data: me } = useMe()
 const logout = useLogout()
 const router = useRouter()
 
-const links = [
+type NavLink = { to: { name: string }; label: string; icon: 'home' | 'schedule' | 'dashboard' | 'create' }
+
+/** "Painel" só para quem atende em alguma barbearia (R20). */
+const links = computed<NavLink[]>(() => [
   { to: { name: 'home' }, label: 'Início', icon: 'home' },
   { to: { name: 'schedule' }, label: 'Agenda', icon: 'schedule' },
+  ...(me.value?.memberships.length ? [{ to: { name: 'dashboard' }, label: 'Painel', icon: 'dashboard' as const }] : []),
   { to: { name: 'create-barbershop' }, label: 'Criar barbearia', icon: 'create' },
-] as const
+])
 
 async function signOut() {
   await logout.mutateAsync()
@@ -78,7 +83,8 @@ const activeClass = 'bg-accent text-accent-foreground'
 
     <nav
       aria-label="Principal"
-      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="fixed inset-x-0 bottom-0 z-10 grid border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      :class="links.length === 4 ? 'grid-cols-5' : 'grid-cols-4'"
     >
       <RouterLink
         v-for="link in links"

@@ -54,6 +54,13 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        // Painel do barbeiro (spec 004, R20).
+        path: '/painel',
+        name: 'dashboard',
+        component: () => import('@/features/painel/pages/BarberDashboardPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         // Volta do pagamento online (R17): mostra "processando" até o webhook confirmar.
         path: '/pagamento/concluido',
         name: 'payment-return',
