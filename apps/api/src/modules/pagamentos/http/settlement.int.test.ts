@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   appointmentResponseSchema,
   barbershopChargesResponseSchema,
+  chargeDisputeListResponseSchema,
   clientBlockListResponseSchema,
   barbershopResponseSchema,
   chargeCheckoutResponseSchema,
@@ -197,7 +198,7 @@ async function onlinePayment(appointmentId: string, barbershopId: string, status
 }
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE client_blocks, payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE charge_disputes, client_blocks, payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -500,5 +501,82 @@ describe('bloqueio manual (spec 004, R10, R11)', () => {
 
     const asOther = clientBlockListResponseSchema.parse((await call(tenTen, ana, 'GET', blocksUrl)).json())
     expect(asOther.blocks).toEqual([])
+  })
+})
+
+describe('contestação (spec 004, R12)', () => {
+  /** Zé deve R$ 50 na Navalha (não compareceu às 10:00) e diz que pagou em dinheiro. */
+  async function disputed() {
+    const ctx = await scenario()
+    const tenTen = await makeApp(fixedClock(at('10:10')))
+    await call(tenTen, ctx.leo, 'POST', `/appointments/${ctx.appointmentId}/no-show`, {})
+    const chargeId = (await db.outstandingCharge.findFirstOrThrow()).id
+    const opened = await call(tenTen, ctx.ze, 'POST', `/outstanding-charges/${chargeId}/disputes`, { note: 'Paguei em dinheiro ao Léo.' })
+    const disputeId = opened.json().dispute?.id as string
+    const service = await db.service.findFirstOrThrow()
+    const membership = await db.barberMembership.findFirstOrThrow()
+    const bookAgain = () =>
+      call(tenTen, ctx.ze, 'POST', `/barbershops/${ctx.shopId}/appointments`, {
+        serviceId: service.id,
+        membershipId: membership.id,
+        startsAt: at('11:00'),
+        paymentMethod: 'on_site',
+      })
+    const decide = (token: string, action: 'accept' | 'reject', body: object = {}) =>
+      call(tenTen, token, 'POST', `/barbershops/${ctx.shopId}/disputes/${disputeId}/${action}`, body)
+    return { ...ctx, tenTen, chargeId, opened, disputeId, bookAgain, decide }
+  }
+
+  it('CA8: o gerente aceita → pagamento registrado, cobrança quitada e a restrição cai', async () => {
+    const { leo, ze, shopId, tenTen, chargeId, opened, bookAgain, decide } = await disputed()
+    expect(opened.statusCode).toBe(201)
+    expect((await bookAgain()).statusCode).toBe(403)
+
+    const list = chargeDisputeListResponseSchema.parse((await call(tenTen, leo, 'GET', `/barbershops/${shopId}/disputes`)).json())
+    expect(list.disputes).toEqual([
+      expect.objectContaining({
+        status: 'open',
+        note: 'Paguei em dinheiro ao Léo.',
+        client: expect.objectContaining({ name: 'Zé' }),
+        charge: expect.objectContaining({ id: chargeId, amountCents: 5000 }),
+      }),
+    ])
+
+    const accepted = await decide(leo, 'accept', { method: 'cash' })
+    expect(accepted.statusCode).toBe(200)
+    expect(accepted.json()).toMatchObject({ dispute: { status: 'accepted' } })
+    expect(await db.outstandingCharge.findUniqueOrThrow({ where: { id: chargeId } })).toMatchObject({ status: 'settled' })
+    expect(await db.payment.findFirstOrThrow({ where: { outstandingChargeId: chargeId } })).toMatchObject({
+      provider: 'manual',
+      onSiteMethod: 'cash',
+      amountCents: 5000,
+    })
+    expect((await bookAgain()).statusCode).toBe(201)
+    expect((await decide(leo, 'accept', { method: 'cash' })).statusCode).toBe(409)
+    expect(outstandingChargesResponseSchema.parse((await call(tenTen, ze, 'GET', '/me/outstanding-charges')).json()).charges).toEqual([])
+  })
+
+  it('CA8: o gerente recusa → a cobrança continua; o cliente vê a recusa e pode contestar de novo', async () => {
+    const { leo, ze, tenTen, chargeId, bookAgain, decide } = await disputed()
+
+    expect((await decide(leo, 'reject')).json()).toMatchObject({ dispute: { status: 'rejected' } })
+
+    expect(await db.outstandingCharge.findUniqueOrThrow({ where: { id: chargeId } })).toMatchObject({ status: 'open' })
+    expect((await bookAgain()).statusCode).toBe(403)
+    const mine = outstandingChargesResponseSchema.parse((await call(tenTen, ze, 'GET', '/me/outstanding-charges')).json())
+    expect(mine.charges[0]?.dispute).toMatchObject({ status: 'rejected' })
+    expect((await call(tenTen, ze, 'POST', `/outstanding-charges/${chargeId}/disputes`, {})).statusCode).toBe(201)
+  })
+
+  it('só o cliente abre, uma aberta por vez; só o gerente da barbearia vê e decide', async () => {
+    const { ze, ana, shopId, tenTen, chargeId, decide } = await disputed()
+
+    expect((await call(tenTen, ze, 'POST', `/outstanding-charges/${chargeId}/disputes`, {})).statusCode).toBe(409)
+    expect((await call(tenTen, ana, 'POST', `/outstanding-charges/${chargeId}/disputes`, {})).statusCode).toBe(404)
+    expect((await call(tenTen, ze, 'GET', `/barbershops/${shopId}/disputes`)).statusCode).toBe(403)
+    expect((await call(tenTen, ana, 'GET', `/barbershops/${shopId}/disputes`)).statusCode).toBe(403)
+    expect((await decide(ze, 'accept', { method: 'pix' })).statusCode).toBe(404)
+    expect((await decide(ana, 'reject')).statusCode).toBe(404)
+    expect(await db.outstandingCharge.findUniqueOrThrow({ where: { id: chargeId } })).toMatchObject({ status: 'open' })
   })
 })

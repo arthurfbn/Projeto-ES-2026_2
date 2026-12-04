@@ -16,6 +16,7 @@ import type {
   AppointmentSummaries,
   AppointmentSummary,
   ChargeCatalog,
+  DisputeRepository,
   OutstandingChargeRecord,
   OutstandingChargeRepository,
   PaymentGateway,
@@ -26,6 +27,8 @@ import { myOutstandingCharges } from '../app/settlement'
 
 export type ChargeRoutePorts = {
   charges: OutstandingChargeRepository
+  /** R12: a situação da contestação de cada cobrança. */
+  disputes: DisputeRepository
   payments: PaymentRepository
   appointments: AppointmentSummaries
   catalog: ChargeCatalog
@@ -47,7 +50,9 @@ function sendError(reply: FastifyReply, error: ErrorCode) {
   return reply.code(409).send({ error, message })
 }
 
-const toBody = (charge: OutstandingChargeRecord, appointment: AppointmentSummary | null) => ({
+type DisputeState = { id: string; status: 'open' | 'accepted' | 'rejected' } | null
+
+const toBody = (charge: OutstandingChargeRecord, appointment: AppointmentSummary | null, dispute: DisputeState) => ({
   id: charge.id,
   amountCents: charge.amountCents,
   reason: charge.reason,
@@ -56,6 +61,7 @@ const toBody = (charge: OutstandingChargeRecord, appointment: AppointmentSummary
   appointment: appointment
     ? { id: charge.appointmentId, startsAt: appointment.startsAt.toISOString(), serviceName: appointment.serviceName }
     : null,
+  dispute,
 })
 
 /** Spec 004, R7–R9: cobranças em aberto do cliente e da barbearia, e a quitação online ou no local. */
@@ -70,8 +76,9 @@ export function registerChargeRoutes(
   app.get('/me/outstanding-charges', auth, async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
     const charges = await myOutstandingCharges(ports, request.user.id)
+    const disputes = await ports.disputes.latestForCharges(charges.map((charge) => charge.id))
     const body: OutstandingChargesResponse = {
-      charges: charges.map((charge) => toBody(charge, charge.appointment)),
+      charges: charges.map((charge) => toBody(charge, charge.appointment, disputes.get(charge.id) ?? null)),
       totalCents: charges.reduce((total, charge) => total + charge.amountCents, 0),
     }
     return reply.send(body)
@@ -100,8 +107,12 @@ export function registerChargeRoutes(
     if (!params.success) return sendError(reply, 'CHARGE_NOT_FOUND')
 
     const charges = await barbershopCharges(ports, { barbershopId: params.data.barbershopId, userId: request.user.id })
+    const disputes = await ports.disputes.latestForCharges(charges.map((charge) => charge.id))
     const body: BarbershopChargesResponse = {
-      charges: charges.map((charge) => ({ ...toBody(charge, charge.appointment), clientName: charge.clientName })),
+      charges: charges.map((charge) => ({
+        ...toBody(charge, charge.appointment, disputes.get(charge.id) ?? null),
+        clientName: charge.clientName,
+      })),
     }
     return reply.send(body)
   })

@@ -2,11 +2,13 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
 import { createPrismaClientBlockRepository } from './adapters/prisma-client-block-repository'
+import { createPrismaDisputeRepository } from './adapters/prisma-dispute-repository'
 import { createPrismaOutstandingChargeRepository } from './adapters/prisma-outstanding-charge-repository'
 import { createPrismaPaymentRepository } from './adapters/prisma-payment-repository'
 import { settleCancellation, settleNoShow, type SettlementPorts } from './app/settlement'
 import { registerBlockRoutes } from './http/block-routes'
 import { registerChargeRoutes } from './http/charge-routes'
+import { registerDisputeRoutes } from './http/dispute-routes'
 import { startCheckout } from './app/checkout'
 import type {
   AppointmentPaymentState,
@@ -111,6 +113,7 @@ export type PaymentsModuleOptions = {
 export function createPaymentsModule(options: PaymentsModuleOptions) {
   const payments = createPrismaPaymentRepository(options.db)
   const charges = createPrismaOutstandingChargeRepository(options.db)
+  const disputes = createPrismaDisputeRepository(options.db)
   const ports: PaymentPorts & { appointments: AppointmentPaymentState } = {
     payments,
     charges,
@@ -120,6 +123,18 @@ export function createPaymentsModule(options: PaymentsModuleOptions) {
   return {
     async register(app: FastifyInstance) {
       await registerWebhookRoutes(app, ports, options.parsers)
+      registerDisputeRoutes(
+        app,
+        {
+          disputes,
+          charges,
+          appointments: options.summaries,
+          catalog: options.catalog,
+          users: options.users,
+          clock: options.clock,
+        },
+        options.requireUser,
+      )
       registerBlockRoutes(
         app,
         {
@@ -135,6 +150,7 @@ export function createPaymentsModule(options: PaymentsModuleOptions) {
         app,
         {
           charges,
+          disputes,
           payments,
           appointments: options.summaries,
           catalog: options.catalog,
