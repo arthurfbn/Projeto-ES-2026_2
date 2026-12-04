@@ -17,11 +17,13 @@ const router = useRouter()
 
 type NavLink = { to: { name: string }; label: string; icon: 'home' | 'schedule' | 'dashboard' | 'create' }
 
-/** "Painel" só para quem atende em alguma barbearia (R20). */
+/** "Painel" só para quem atende ou gerencia alguma barbearia (R20, R21). */
 const links = computed<NavLink[]>(() => [
   { to: { name: 'home' }, label: 'Início', icon: 'home' },
   { to: { name: 'schedule' }, label: 'Agenda', icon: 'schedule' },
-  ...(me.value?.memberships.length ? [{ to: { name: 'dashboard' }, label: 'Painel', icon: 'dashboard' as const }] : []),
+  ...(me.value?.memberships.length || me.value?.managedBarbershops.length
+    ? [{ to: { name: 'dashboard' }, label: 'Painel', icon: 'dashboard' as const }]
+    : []),
   { to: { name: 'create-barbershop' }, label: 'Criar barbearia', icon: 'create' },
 ])
 

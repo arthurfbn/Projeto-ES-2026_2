@@ -54,10 +54,10 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
-        // Painel do barbeiro (spec 004, R20).
+        // Painel do barbeiro e do gerente (spec 004, R20, R21).
         path: '/painel',
         name: 'dashboard',
-        component: () => import('@/features/painel/pages/BarberDashboardPage.vue'),
+        component: () => import('@/features/painel/pages/DashboardPage.vue'),
         meta: { requiresAuth: true },
       },
       {
