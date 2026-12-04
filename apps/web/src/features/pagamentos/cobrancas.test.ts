@@ -1,14 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import type { MeResponse, OutstandingChargesResponse } from '@shavey/contracts'
-import { renderRoute, waitUntil } from '@/test/render'
+import { mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import type { BarbershopChargesResponse, MeResponse, OutstandingChargesResponse } from '@shavey/contracts'
+import { goToExternal } from '@/lib/navigation'
+import { renderRoute, settle, waitUntil } from '@/test/render'
+import BarbershopCharges from './components/BarbershopCharges.vue'
+
+vi.mock('@/lib/navigation', () => ({ goToExternal: vi.fn() }))
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   server.resetHandlers()
   document.body.innerHTML = ''
+  vi.mocked(goToExternal).mockClear()
 })
 afterAll(() => server.close())
 
@@ -34,13 +41,19 @@ const noShow: OutstandingChargesResponse = {
 }
 
 function api(charges: OutstandingChargesResponse) {
+  const posted: string[] = []
   server.use(
+    http.post('*/api/outstanding-charges/:chargeId/checkout', ({ params }) => {
+      posted.push(String(params.chargeId))
+      return HttpResponse.json({ checkoutUrl: `https://checkout.stripe.test/pay/${String(params.chargeId)}` })
+    }),
     http.get('*/api/me', () => HttpResponse.json(ze)),
     http.get('*/api/invitations', () => HttpResponse.json({ invitations: [] })),
     http.get('*/api/platform-services', () => HttpResponse.json({ services: [] })),
     http.get('*/api/me/recent-barbershops', () => HttpResponse.json({ barbershops: [] })),
     http.get('*/api/me/outstanding-charges', () => HttpResponse.json(charges)),
   )
+  return posted
 }
 
 describe('cobranças em aberto no Início (spec 004, R7)', () => {
@@ -64,5 +77,54 @@ describe('cobranças em aberto no Início (spec 004, R7)', () => {
     await waitUntil(() => wrapper.text().includes('Zé') || wrapper.find('main').exists())
 
     expect(wrapper.find('[data-testid="outstanding-charges"]').exists()).toBe(false)
+  })
+})
+
+describe('quitação (spec 004, R9)', () => {
+  it('no Início, "Pagar online" abre o pagamento da cobrança no provedor', async () => {
+    const posted = api(noShow)
+    const { wrapper } = await renderRoute('/')
+    await waitUntil(() => wrapper.find('[data-testid="outstanding-charges"]').exists())
+
+    const pay = wrapper.findAll('button').find((candidate) => candidate.text() === 'Pagar online')
+    await pay?.trigger('click')
+    await waitUntil(() => vi.mocked(goToExternal).mock.calls.length === 1)
+
+    const chargeId = noShow.charges[0]?.id ?? ''
+    expect(posted).toEqual([chargeId])
+    expect(goToExternal).toHaveBeenCalledWith(`https://checkout.stripe.test/pay/${chargeId}`)
+  })
+
+  it('na barbearia, o gerente ou o barbeiro registra a quitação no local com a forma de pagamento', async () => {
+    const shopId = '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11'
+    let charges: BarbershopChargesResponse['charges'] = (noShow.charges as BarbershopChargesResponse['charges']).map(
+      (charge) => ({ ...charge, clientName: 'Zé' }),
+    )
+    const settled: unknown[] = []
+    server.use(
+      http.get(`*/api/barbershops/${shopId}/outstanding-charges`, () => HttpResponse.json({ charges })),
+      http.post(`*/api/barbershops/${shopId}/outstanding-charges/:chargeId/settle`, async ({ request, params }) => {
+        settled.push({ chargeId: params.chargeId, body: await request.json() })
+        charges = []
+        return HttpResponse.json({ charge: { id: params.chargeId, status: 'settled' } })
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(BarbershopCharges, {
+      props: { barbershopId: shopId },
+      global: { plugins: [[VueQueryPlugin, { queryClient }]] },
+      attachTo: document.body,
+    })
+    await waitUntil(() => wrapper.text().includes('Zé'))
+
+    expect(wrapper.text()).toContain('Não compareceu')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Registrar quitação')?.trigger('click')
+    await settle()
+    await wrapper.get('select').setValue('pix')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Confirmar')?.trigger('click')
+    await waitUntil(() => wrapper.text().includes('Nenhuma cobrança em aberto.'))
+
+    expect(settled).toEqual([{ chargeId: noShow.charges[0]?.id, body: { method: 'pix' } }])
+    wrapper.unmount()
   })
 })
