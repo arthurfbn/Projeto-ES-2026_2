@@ -1,0 +1,274 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  appointmentResponseSchema,
+  barbershopResponseSchema,
+  outstandingChargesResponseSchema,
+  serviceResponseSchema,
+} from '@shavey/contracts'
+import { buildApp } from '../../../app'
+import { fixedClock, type Clock } from '../../../shared/clock'
+import { createDb } from '../../../shared/db/prisma'
+import { createAgendaModule, createAppointmentPaymentState, createAppointmentSummaries } from '../../agenda'
+import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
+import { createCommissionLedger } from '../../comissoes'
+import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
+import type { PaymentGateway } from '../app/ports'
+import { createCancellationSettlement, createNoShowSettlement, createPaymentsModule } from '../index'
+
+const databaseUrl = process.env.DATABASE_URL
+if (!databaseUrl) throw new Error('DATABASE_URL é obrigatória nos testes de integração')
+const db = createDb(databaseUrl)
+/** Segunda, 30/11/2026, em São Paulo. */
+const at = (time: string) => `2026-11-30T${time}:00-03:00`
+const sundayNight = fixedClock('2026-11-29T20:00:00-03:00')
+
+/** Fronteira externa: o Stripe é falso; registra reembolsos e sessões encerradas. */
+function fakeGateway(options: { failRefund?: boolean } = {}) {
+  const refunds: Array<{ providerPaymentId: string; amountCents: number; idempotencyKey: string }> = []
+  const expired: string[] = []
+  const gateway: PaymentGateway = {
+    provider: 'stripe',
+    async createCheckout() {
+      return { providerSessionId: 'cs_test_1', checkoutUrl: 'https://checkout.stripe.test/pay' }
+    },
+    async refund(input) {
+      if (options.failRefund) throw new Error('Stripe recusou o reembolso')
+      refunds.push(input)
+    },
+    async expireCheckout(providerSessionId) {
+      expired.push(providerSessionId)
+    },
+  }
+  return { gateway, refunds, expired }
+}
+
+async function makeApp(clock: Clock = sundayNight, gateway: PaymentGateway | null = null) {
+  const identity = createIdentityModule({
+    db,
+    clock,
+    profiles: createBarbershopProfilesQuery(db),
+    authRateLimit: { max: 1000, timeWindow: '1 minute' },
+  })
+  const users = createUserDirectory(db)
+  return buildApp({
+    probe: { isUp: async () => true },
+    errorReporter: { capture() {}, async flush() {} },
+    version: 'test',
+    modules: [
+      identity,
+      createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
+      createAgendaModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        commissions: createCommissionLedger(db),
+        noShows: createNoShowSettlement({ db, clock, gateway }),
+      }),
+      createPaymentsModule({
+        db,
+        clock,
+        parsers: { stripe: null },
+        appointments: createAppointmentPaymentState(db),
+        summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+        requireUser: identity.requireUser,
+      }),
+    ],
+  })
+}
+
+type App = Awaited<ReturnType<typeof makeApp>>
+
+function call(app: App, token: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) {
+  return app.inject({ method, url, payload: payload as object, cookies: { [SESSION_COOKIE]: token } })
+}
+
+async function signUp(app: App, name: string, email: string) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/signup',
+    payload: { name, email, phone: '11987654321', password: 'segredo123' },
+  })
+  return response.cookies.find((c) => c.name === SESSION_COOKIE)?.value ?? ''
+}
+
+/** Navalha: Léo faz Corte de R$ 50 na segunda das 09:00 às 12:00; Zé agenda pagando no local. */
+async function scenario() {
+  const app = await makeApp()
+  const leo = await signUp(app, 'Léo', 'leo@exemplo.com')
+  const shopId = barbershopResponseSchema.parse(
+    (await call(app, leo, 'POST', '/barbershops', {
+      name: 'Navalha',
+      cep: '01310100',
+      street: 'Avenida Paulista',
+      number: '1578',
+      neighborhood: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP',
+      alsoBarber: true,
+    })).json(),
+  ).barbershop.id
+  const serviceId = serviceResponseSchema.parse(
+    (await call(app, leo, 'POST', `/barbershops/${shopId}/services`, { name: 'Corte', priceCents: 5000, durationMinutes: 30 })).json(),
+  ).service.id
+  const membershipId = (await db.barberMembership.findFirstOrThrow({ where: { barbershopId: shopId } })).id
+  await call(app, leo, 'PUT', `/barbershops/${shopId}/memberships/${membershipId}/services/${serviceId}`, {})
+  await call(app, leo, 'POST', `/memberships/${membershipId}/availability`, {
+    weekday: 1,
+    startMinute: 9 * 60,
+    endMinute: 12 * 60,
+    validFrom: '2026-11-01',
+  })
+  const ze = await signUp(app, 'Zé', 'ze@exemplo.com')
+  const ana = await signUp(app, 'Ana', 'ana@exemplo.com')
+  const appointmentId = appointmentResponseSchema.parse(
+    (await call(app, ze, 'POST', `/barbershops/${shopId}/appointments`, {
+      serviceId,
+      membershipId,
+      startsAt: at('10:00'),
+      paymentMethod: 'on_site',
+    })).json(),
+  ).appointment.id
+  const clientUserId = (await db.user.findUniqueOrThrow({ where: { email: 'ze@exemplo.com' } })).id
+  return { leo, ze, ana, shopId, appointmentId, clientUserId }
+}
+
+/** Pagamento online do agendamento já no estado pedido (o fluxo do Checkout é testado no #49). */
+async function onlinePayment(appointmentId: string, barbershopId: string, status: 'paid' | 'pending') {
+  return db.payment.create({
+    data: {
+      barbershopId,
+      appointmentId,
+      provider: 'stripe',
+      amountCents: 5000,
+      tipCents: 500,
+      status,
+      providerSessionId: 'cs_test_1',
+      providerPaymentId: status === 'paid' ? 'pi_test_1' : null,
+      paidAt: status === 'paid' ? new Date(at('09:00')) : null,
+    },
+  })
+}
+
+beforeEach(async () => {
+  await db.$executeRaw`TRUNCATE TABLE outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+})
+
+afterAll(async () => {
+  await db.$disconnect()
+})
+
+describe('acerto do cancelamento (spec 004, R6, R7)', () => {
+  it('CA5: pago online R$ 50 + R$ 5, 50% recuperável → reembolso de R$ 30; o mesmo acerto repetido não reembolsa de novo', async () => {
+    const { shopId, appointmentId, clientUserId } = await scenario()
+    const payment = await onlinePayment(appointmentId, shopId, 'paid')
+    const { gateway, refunds } = fakeGateway()
+    const settlement = createCancellationSettlement({ db, clock: sundayNight, gateway })
+    const input = { appointmentId, barbershopId: shopId, clientUserId, refundableCents: 2500, retainedCents: 2500 }
+
+    await settlement.settle(input)
+    await settlement.settle(input)
+
+    expect(refunds).toEqual([{ providerPaymentId: 'pi_test_1', amountCents: 3000, idempotencyKey: `refund-${payment.id}` }])
+    expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+      status: 'refunded',
+      refundedCents: 3000,
+    })
+    expect(await db.outstandingCharge.count()).toBe(0)
+  })
+
+  it('provedor recusa o reembolso: o pagamento continua pago e o erro aparece', async () => {
+    const { shopId, appointmentId, clientUserId } = await scenario()
+    const payment = await onlinePayment(appointmentId, shopId, 'paid')
+    const settlement = createCancellationSettlement({ db, clock: sundayNight, gateway: fakeGateway({ failRefund: true }).gateway })
+
+    await expect(
+      settlement.settle({ appointmentId, barbershopId: shopId, clientUserId, refundableCents: 2500, retainedCents: 2500 }),
+    ).rejects.toThrow('Stripe recusou')
+    expect(await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({
+      status: 'paid',
+      refundedCents: null,
+    })
+  })
+
+  it('CA6: não pago, cancelado com 1h antes → cobrança em aberto de R$ 50, uma só; 100% recuperável → nenhuma', async () => {
+    const { shopId, appointmentId, clientUserId } = await scenario()
+    const settlement = createCancellationSettlement({ db, clock: sundayNight, gateway: null })
+
+    await settlement.settle({ appointmentId, barbershopId: shopId, clientUserId, refundableCents: 5000, retainedCents: 0 })
+    expect(await db.outstandingCharge.count()).toBe(0)
+
+    const lateInput = { appointmentId, barbershopId: shopId, clientUserId, refundableCents: 0, retainedCents: 5000 }
+    await settlement.settle(lateInput)
+    await settlement.settle(lateInput)
+
+    expect(await db.outstandingCharge.findMany({ select: { amountCents: true, reason: true, status: true } })).toEqual([
+      { amountCents: 5000, reason: 'late_cancellation', status: 'open' },
+    ])
+  })
+
+  it('online ainda não pago: encerra a sessão no provedor, expira o pagamento e cobra a parte retida', async () => {
+    const { shopId, appointmentId, clientUserId } = await scenario()
+    const payment = await onlinePayment(appointmentId, shopId, 'pending')
+    const { gateway, expired, refunds } = fakeGateway()
+
+    await createCancellationSettlement({ db, clock: sundayNight, gateway }).settle({
+      appointmentId,
+      barbershopId: shopId,
+      clientUserId,
+      refundableCents: 0,
+      retainedCents: 5000,
+    })
+
+    expect(expired).toEqual(['cs_test_1'])
+    expect(refunds).toEqual([])
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe('expired')
+    expect(await db.outstandingCharge.count()).toBe(1)
+  })
+})
+
+describe('não comparecimento (spec 004, R7)', () => {
+  it('não compareceu sem pagamento → cobrança em aberto do preço congelado', async () => {
+    const { leo, appointmentId } = await scenario()
+
+    const response = await call(await makeApp(fixedClock(at('10:05'))), leo, 'POST', `/appointments/${appointmentId}/no-show`, {})
+
+    expect(response.statusCode).toBe(200)
+    expect(await db.outstandingCharge.findMany({ select: { amountCents: true, reason: true } })).toEqual([
+      { amountCents: 5000, reason: 'no_show' },
+    ])
+  })
+
+  it('não compareceu já pago online → nenhuma cobrança', async () => {
+    const { leo, shopId, appointmentId } = await scenario()
+    await onlinePayment(appointmentId, shopId, 'paid')
+
+    await call(await makeApp(fixedClock(at('10:05'))), leo, 'POST', `/appointments/${appointmentId}/no-show`, {})
+
+    expect(await db.outstandingCharge.count()).toBe(0)
+  })
+})
+
+describe('cobranças em aberto do cliente (spec 004, R7)', () => {
+  it('o cliente vê as suas (valor, barbearia e agendamento) e o total; outro usuário não vê', async () => {
+    const { leo, ze, ana, appointmentId } = await scenario()
+    await call(await makeApp(fixedClock(at('10:05'))), leo, 'POST', `/appointments/${appointmentId}/no-show`, {})
+    const app = await makeApp(fixedClock(at('18:00')))
+
+    const mine = outstandingChargesResponseSchema.parse((await call(app, ze, 'GET', '/me/outstanding-charges')).json())
+    expect(mine.totalCents).toBe(5000)
+    expect(mine.charges).toEqual([
+      expect.objectContaining({
+        amountCents: 5000,
+        reason: 'no_show',
+        barbershop: expect.objectContaining({ name: 'Navalha' }),
+        appointment: { id: appointmentId, startsAt: new Date(at('10:00')).toISOString(), serviceName: 'Corte' },
+      }),
+    ])
+
+    const others = outstandingChargesResponseSchema.parse((await call(app, ana, 'GET', '/me/outstanding-charges')).json())
+    expect(others).toEqual({ charges: [], totalCents: 0 })
+    expect((await app.inject({ method: 'GET', url: '/me/outstanding-charges' })).statusCode).toBe(401)
+  })
+})

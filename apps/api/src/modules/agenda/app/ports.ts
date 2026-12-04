@@ -111,11 +111,20 @@ export interface CommissionLedger {
   }): Promise<void>
 }
 
+/**
+ * Spec 004, R7: não compareceu sem ter pago → cobrança em aberto. Implementada pelo módulo
+ * pagamentos (`createNoShowSettlement`); sem ela, marcar não compareceu só muda o agendamento.
+ */
+export interface NoShowSettlement {
+  settle(input: { appointmentId: string; barbershopId: string; clientUserId: string; priceCents: number }): Promise<void>
+}
+
 export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
   checkout: OnlineCheckout
   commissions: CommissionLedger
+  noShows: NoShowSettlement
   clock: Clock
 }
