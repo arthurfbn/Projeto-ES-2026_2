@@ -2,6 +2,7 @@ import type { Clock } from '../../../shared/clock'
 import { planCancellationSettlement, planNoShowSettlement } from '../core/settlement'
 import type {
   AppointmentSummaries,
+  AppointmentSummary,
   OutstandingChargeRecord,
   OutstandingChargeRepository,
   PaymentGateway,
@@ -84,9 +85,7 @@ export async function settleNoShow(
   if (chargeCents > 0) await ports.charges.open({ ...refOf(input), amountCents: chargeCents, reason: 'no_show' })
 }
 
-export type OutstandingChargeView = OutstandingChargeRecord & {
-  appointment: { startsAt: Date; serviceName: string; barbershopName: string } | null
-}
+export type OutstandingChargeView = OutstandingChargeRecord & { appointment: AppointmentSummary | null }
 
 /** R7: o cliente vê as próprias cobranças em aberto (valor, barbearia e agendamento). */
 export async function myOutstandingCharges(

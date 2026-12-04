@@ -8,10 +8,12 @@ import type { BookingCatalog } from '../app/ports'
 export function createAppointmentSummaries(options: { db: Db; catalog: Pick<BookingCatalog, 'labels'> }) {
   return {
     async summaries(appointmentIds: readonly string[]) {
-      if (appointmentIds.length === 0) return new Map<string, { startsAt: Date; serviceName: string; barbershopName: string }>()
+      if (appointmentIds.length === 0) {
+        return new Map<string, { startsAt: Date; serviceName: string; barbershopName: string; barberUserId: string }>()
+      }
       const rows = await options.db.appointment.findMany({
         where: { id: { in: [...appointmentIds] } },
-        select: { id: true, startsAt: true, serviceId: true, barbershopId: true },
+        select: { id: true, startsAt: true, serviceId: true, barbershopId: true, barberUserId: true },
       })
       const labels = await options.catalog.labels({
         barbershopIds: [...new Set(rows.map((row) => row.barbershopId))],
@@ -24,6 +26,7 @@ export function createAppointmentSummaries(options: { db: Db; catalog: Pick<Book
             startsAt: row.startsAt,
             serviceName: labels.services.get(row.serviceId) ?? '',
             barbershopName: labels.barbershops.get(row.barbershopId) ?? '',
+            barberUserId: row.barberUserId,
           },
         ]),
       )

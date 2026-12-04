@@ -9,14 +9,23 @@ import { startCheckout } from './app/checkout'
 import type {
   AppointmentPaymentState,
   AppointmentSummaries,
+  ChargeCatalog,
   PaymentEventParser,
   PaymentGateway,
   PaymentPorts,
+  UserNames,
 } from './app/ports'
 import { registerWebhookRoutes } from './http/webhook-routes'
 
 /** API pública do módulo pagamentos (pagamento online com o provedor; ADR-0007, ADR-0017). */
-export type { AppointmentPaymentState, AppointmentSummaries, PaymentEventParser, PaymentGateway } from './app/ports'
+export type {
+  AppointmentPaymentState,
+  AppointmentSummaries,
+  ChargeCatalog,
+  PaymentEventParser,
+  PaymentGateway,
+  UserNames,
+} from './app/ports'
 export { createStripeEventParser } from './adapters/stripe-event-parser'
 export { createStripeGateway } from './adapters/stripe-gateway'
 /** Gorjeta paga por atendimento, para os lançamentos de comissão (R21). */
@@ -59,6 +68,12 @@ export function createCancellationSettlement(options: { db: Db; clock: Clock; ga
   }
 }
 
+/** Spec 004, R8: quanto o cliente deve, para a porta `DebtCheck` do agendamento (módulo agenda). */
+export function createDebtCheck(db: Db) {
+  const charges = createPrismaOutstandingChargeRepository(db)
+  return { openChargesCentsOf: (clientUserId: string) => charges.openTotalForClient(clientUserId) }
+}
+
 /** Spec 004, R7: cobrança do não comparecimento, para a porta `NoShowSettlement` do módulo agenda. */
 export function createNoShowSettlement(options: { db: Db; clock: Clock; gateway: PaymentGateway | null }) {
   const ports = settlementPorts(options)
@@ -76,19 +91,39 @@ export type PaymentsModuleOptions = {
   summaries: AppointmentSummaries
   /** preHandler do módulo identidade: garante `request.user`. */
   requireUser: preHandlerAsyncHookHandler
+  /** Do módulo barbearias: gerência da barbearia (quitação no local, R9). */
+  catalog: ChargeCatalog
+  /** Do módulo identidade: nome dos clientes nas cobranças da barbearia. */
+  users: UserNames
+  /** Provedor de pagamento (quitação online, R9); null = indisponível. */
+  gateway: PaymentGateway | null
 }
 
 export function createPaymentsModule(options: PaymentsModuleOptions) {
+  const payments = createPrismaPaymentRepository(options.db)
+  const charges = createPrismaOutstandingChargeRepository(options.db)
   const ports: PaymentPorts & { appointments: AppointmentPaymentState } = {
-    payments: createPrismaPaymentRepository(options.db),
+    payments,
+    charges,
     clock: options.clock,
     appointments: options.appointments,
   }
-  const charges = createPrismaOutstandingChargeRepository(options.db)
   return {
     async register(app: FastifyInstance) {
       await registerWebhookRoutes(app, ports, options.parsers)
-      registerChargeRoutes(app, { charges, appointments: options.summaries }, options.requireUser)
+      registerChargeRoutes(
+        app,
+        {
+          charges,
+          payments,
+          appointments: options.summaries,
+          catalog: options.catalog,
+          users: options.users,
+          gateway: options.gateway,
+          clock: options.clock,
+        },
+        options.requireUser,
+      )
     },
   }
 }

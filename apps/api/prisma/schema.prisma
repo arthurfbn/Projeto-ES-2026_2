@@ -334,30 +334,34 @@ enum OnSitePaymentMethod {
 /// Valor (preço congelado) e gorjeta separados (ADR-0023). Pago no local nasce `paid` com a forma
 /// usada; o online (#49) usa os campos do provedor.
 model Payment {
-  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  barbershopId      String               @map("barbershop_id") @db.Uuid
-  appointmentId     String               @map("appointment_id") @db.Uuid
-  appointment       Appointment          @relation(fields: [appointmentId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
-  provider          PaymentProvider
-  providerSessionId String?              @map("provider_session_id")
-  providerPaymentId String?              @map("provider_payment_id")
-  onSiteMethod      OnSitePaymentMethod? @map("on_site_method")
-  amountCents       Int                  @map("amount_cents")
-  tipCents          Int                  @default(0) @map("tip_cents")
-  currency          String               @default("brl") @db.Char(3)
-  status            PaymentStatus
-  paidAt            DateTime?            @map("paid_at") @db.Timestamptz
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId        String               @map("barbershop_id") @db.Uuid
+  appointmentId       String               @map("appointment_id") @db.Uuid
+  appointment         Appointment          @relation(fields: [appointmentId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  provider            PaymentProvider
+  providerSessionId   String?              @map("provider_session_id")
+  providerPaymentId   String?              @map("provider_payment_id")
+  onSiteMethod        OnSitePaymentMethod? @map("on_site_method")
+  amountCents         Int                  @map("amount_cents")
+  tipCents            Int                  @default(0) @map("tip_cents")
+  currency            String               @default("brl") @db.Char(3)
+  status              PaymentStatus
+  paidAt              DateTime?            @map("paid_at") @db.Timestamptz
   /// Quem registrou o pagamento no local (barbeiro do agendamento ou gerente).
-  recordedByUserId  String?              @map("recorded_by_user_id") @db.Uuid
-  recordedBy        User?                @relation("PaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  recordedByUserId    String?              @map("recorded_by_user_id") @db.Uuid
+  recordedBy          User?                @relation("PaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
   /// Spec 004, R6: quanto voltou ao cliente no cancelamento (parte recuperável + gorjeta) e quando.
-  refundedCents     Int?                 @map("refunded_cents")
-  refundedAt        DateTime?            @map("refunded_at") @db.Timestamptz
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  refundedCents       Int?                 @map("refunded_cents")
+  refundedAt          DateTime?            @map("refunded_at") @db.Timestamptz
+  /// Spec 004, R9: pagamento que quita uma cobrança em aberto (nulo = paga o agendamento).
+  outstandingChargeId String?              @map("outstanding_charge_id") @db.Uuid
+  outstandingCharge   OutstandingCharge?   @relation(fields: [outstandingChargeId], references: [id], onDelete: Restrict)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([appointmentId])
   @@index([barbershopId, createdAt])
+  @@index([outstandingChargeId])
   @@map("payments")
 }
 
@@ -392,6 +396,7 @@ model OutstandingCharge {
   settledAt     DateTime?               @map("settled_at") @db.Timestamptz
   createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz
+  payments      Payment[]
 
   @@index([clientUserId, status])
   @@index([barbershopId, status])

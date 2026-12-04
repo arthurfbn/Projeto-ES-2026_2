@@ -21,7 +21,10 @@ export function createPrismaPaymentRepository(db: Db): PaymentRepository {
     },
 
     findById: (paymentId) =>
-      db.payment.findUnique({ where: { id: paymentId }, select: { id: true, appointmentId: true, status: true } }),
+      db.payment.findUnique({
+        where: { id: paymentId },
+        select: { id: true, appointmentId: true, status: true, outstandingChargeId: true },
+      }),
 
     async markPaid({ paymentId, providerPaymentId, paidAt }) {
       await db.payment.updateMany({

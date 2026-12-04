@@ -1,16 +1,11 @@
 import { fail, ok, type Result } from '../../../shared/result'
 
 /**
- * Restrição por inadimplência e quitação (spec 004, R8, R9; ADR-0012). Cobrança em aberto impede
- * agendar em qualquer barbearia até ser quitada, online (pelo provedor) ou no local.
+ * Quitação da cobrança em aberto (spec 004, R9; ADR-0012), online (pelo provedor) ou no local. A
+ * restrição de agendar com cobrança em aberto (R8) é da agenda (`agenda/core/debt.ts`).
  */
 
 export type ChargeStatus = 'open' | 'settled'
-
-/** R8: com cobrança em aberto (qualquer valor), o cliente não agenda. Cai na hora da quitação. */
-export function checkClientDebt(openChargesCents: number): Result<void, 'CLIENT_HAS_OPEN_CHARGES'> {
-  return openChargesCents > 0 ? fail('CLIENT_HAS_OPEN_CHARGES') : ok(undefined)
-}
 
 /** R9, online: só o próprio cliente paga a própria cobrança, e só se ainda aberta. */
 export function planChargeCheckout(input: {

@@ -119,6 +119,14 @@ export interface NoShowSettlement {
   settle(input: { appointmentId: string; barbershopId: string; clientUserId: string; priceCents: number }): Promise<void>
 }
 
+/**
+ * Spec 004, R8: quanto o cliente deve em cobranças em aberto (0 = nada). Implementada pelo módulo
+ * pagamentos (`createDebtCheck`); sem ela, ninguém é barrado.
+ */
+export interface DebtCheck {
+  openChargesCentsOf(clientUserId: string): Promise<number>
+}
+
 export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
@@ -126,5 +134,6 @@ export type AgendaPorts = {
   checkout: OnlineCheckout
   commissions: CommissionLedger
   noShows: NoShowSettlement
+  debts: DebtCheck
   clock: Clock
 }
