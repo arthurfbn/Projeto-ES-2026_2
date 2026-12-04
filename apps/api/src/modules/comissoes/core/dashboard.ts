@@ -9,6 +9,7 @@ import { FULL_PERCENTAGE_BP } from './tiered-commission'
 
 export type DashboardEntry = {
   appointmentId: string
+  membershipId: string
   barbershopId: string
   serviceId: string
   baseCents: number
@@ -37,6 +38,9 @@ const TOP_SERVICES = 3
 /** Divisão inteira arredondada (meio para cima), só para valores ≥ 0. */
 const roundedDivision = (numerator: number, denominator: number) => Math.floor((2 * numerator + denominator) / (2 * denominator))
 const oneDecimal = (value: number) => Math.round(value * 10) / 10
+/** Como a de cima, para numerador de qualquer sinal (arredonda o valor absoluto). */
+const signedRoundedDivision = (numerator: number, denominator: number) =>
+  Math.sign(numerator) * roundedDivision(Math.abs(numerator), denominator)
 
 export function barberDashboard(input: {
   entries: readonly DashboardEntry[]
@@ -82,6 +86,66 @@ export function barberDashboard(input: {
       reviewCount: rated.length,
     },
     topServices,
+  }
+}
+
+export type ManagerTotals = {
+  revenueCents: number
+  commissionCents: number
+  /** Resultado da barbearia: faturamento − comissões (não é lucro: o MVP não registra despesas). */
+  resultCents: number
+  /** Resultado ÷ faturamento, em pontos-base; null sem faturamento. */
+  marginBp: number | null
+  completedCount: number
+  cancelledCount: number
+  noShowCount: number
+}
+
+export type BarberSummary = {
+  membershipId: string
+  barbershopId: string
+  revenueCents: number
+  commissionCents: number
+  completedCount: number
+}
+
+/**
+ * Painel do gerente (spec 004, R21): totais das barbearias pedidas (uma, ou todas que ele gerencia)
+ * e faturamento e comissão de cada barbeiro, do maior faturamento para o menor. Barbeiro sem
+ * atendimento no período aparece com zeros (a equipe inteira, para comparar).
+ */
+export function managerDashboard(input: {
+  entries: readonly DashboardEntry[]
+  memberships: ReadonlyArray<{ id: string; barbershopId: string }>
+  attendance: { cancelledCount: number; noShowCount: number }
+}): { totals: ManagerTotals; barbers: BarberSummary[] } {
+  const barbers = input.memberships
+    .map((membership) => {
+      const own = input.entries.filter((entry) => entry.membershipId === membership.id)
+      return {
+        membershipId: membership.id,
+        barbershopId: membership.barbershopId,
+        revenueCents: own.reduce((total, entry) => total + entry.baseCents, 0),
+        commissionCents: own.reduce((total, entry) => total + entry.commissionCents, 0),
+        completedCount: own.length,
+      }
+    })
+    .sort((a, b) => b.revenueCents - a.revenueCents)
+
+  const revenueCents = input.entries.reduce((total, entry) => total + entry.baseCents, 0)
+  const commissionCents = input.entries.reduce((total, entry) => total + entry.commissionCents, 0)
+  const resultCents = revenueCents - commissionCents
+  return {
+    totals: {
+      revenueCents,
+      commissionCents,
+      resultCents,
+      // Resultado negativo (comissão fixa acima do preço) dá margem negativa: o gerente precisa ver.
+      marginBp: revenueCents > 0 ? signedRoundedDivision(resultCents * FULL_PERCENTAGE_BP, revenueCents) : null,
+      completedCount: input.entries.length,
+      ...input.attendance,
+    },
+    barbers,
   }
 }
 
