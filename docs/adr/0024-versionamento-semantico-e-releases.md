@@ -25,6 +25,7 @@ O ADR-0020 define a release como o PR `develop → main`, mas não diz como iden
 | Versão | Data | Conteúdo |
 |---|---|---|
 | `v0.1.0` | 2026-11-27 | Semana 1: contas e montagem da barbearia (PR #42) |
+| `v0.2.0` | 2026-12-04 | Semana 2: agenda, pagamento e comissão (PR #91) |
 
 ## Alternativas
 - **Versão por data** (`2026.11.27`): simples, mas não diz se a entrega tem funcionalidade nova ou só correção.
