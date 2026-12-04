@@ -14,6 +14,7 @@ import { fixedClock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createNoticePublisher, createNoticesModule } from '../../avisos'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
+import { createCommissionLedger } from '../../comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createAgendaModule } from '../index'
 
@@ -48,6 +49,7 @@ async function makeApp() {
         catalog: createBookingCatalog(db),
         users,
         notices: createNoticePublisher(db),
+        commissions: createCommissionLedger(db),
       }),
       createNoticesModule({ db, requireUser: identity.requireUser }),
     ],

@@ -11,6 +11,7 @@ import { createDb } from '../../../shared/db/prisma'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createNoticePublisher } from '../../avisos'
+import { createCommissionLedger } from '../../comissoes'
 import { createAgendaModule } from '../index'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -35,7 +36,15 @@ async function makeApp() {
     modules: [
       identity,
       createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
-      createAgendaModule({ db, clock, requireUser: identity.requireUser, catalog: createBookingCatalog(db), users, notices: createNoticePublisher(db) }),
+      createAgendaModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        commissions: createCommissionLedger(db),
+        notices: createNoticePublisher(db),
+      }),
     ],
   })
 }

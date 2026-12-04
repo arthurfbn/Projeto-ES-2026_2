@@ -118,7 +118,8 @@ export interface AppointmentRepository {
     from: AppointmentStatus
     cancelledAt: Date
     cancelledBy: CancellationActor
-    cancelledByUserId: string
+    /** Nulo só quando foi o sistema (pagamento online que não se concretizou). */
+    cancelledByUserId: string | null
     refundablePercentage: number
   }): Promise<boolean>
 }
@@ -165,6 +166,37 @@ export interface ClosureRepository {
   busyByBarber(input: { userIds: string[]; barbershopId: string; from: Date; to: Date }): Promise<Map<string, BusyInterval[]>>
 }
 
+/**
+ * R10, R16: abrir o pagamento online de um agendamento pendente (preço congelado + gorjeta).
+ * Implementada pelo módulo pagamentos (`createOnlineCheckout`); a agenda não conhece o provedor.
+ */
+export interface OnlineCheckout {
+  start(input: {
+    barbershopId: string
+    appointmentId: string
+    priceCents: number
+    tipCents: number
+    description: string
+    successUrl: string
+    cancelUrl: string
+  }): Promise<Result<{ checkoutUrl: string }, 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'>>
+}
+
+/**
+ * R19: lançar a comissão do atendimento concluído e pago. Implementada pelo módulo comissões
+ * (`createCommissionLedger`); repetir para o mesmo atendimento não lança de novo.
+ */
+export interface CommissionLedger {
+  record(input: {
+    appointmentId: string
+    barbershopId: string
+    membershipId: string
+    serviceId: string
+    startsAt: Date
+    priceCents: number
+  }): Promise<void>
+}
+
 export type AgendaPorts = {
   closures: ClosureRepository
   settlement: CancellationSettlement
@@ -172,5 +204,7 @@ export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
+  checkout: OnlineCheckout
+  commissions: CommissionLedger
   clock: Clock
 }
