@@ -35,8 +35,8 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
 - R14. **Remarcação pelo cliente:** até 1h antes do horário, para outro horário livre do mesmo barbeiro e serviço, mantendo preço congelado e pagamento.
 - R15. **Proposta de remarcação pelo barbeiro:** o cliente aceita ou recusa. Enquanto pendente, o novo horário fica reservado e o original continua valendo. Recusada ou sem resposta até o horário original, a proposta cai.
 - R16. Remarcar atualiza a data usada como "agendado em" pela política (R3).
-- R17. **Diária:** o gerente convida um usuário cadastrado (e-mail) com data, período e regra de comissão proposta (mesmos tipos do vínculo, ADR-0014). Expira em 7 dias ou no início do período, o que vier antes. Gera aviso ao convidado.
-- R18. Ao aceitar, o período vira disponibilidade datada do barbeiro naquela barbearia. Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
+- R17. **Diária:** o gerente convida um usuário cadastrado (e-mail) com data, período no mesmo dia e uma regra do catálogo de comissões que valha naquele dia da semana (ADR-0025, ADR-0026). Quem tem vínculo fixo na barbearia não recebe convite de diária. Expira em 7 dias ou no início do período, o que vier antes. Gera aviso ao convidado.
+- R18. Ao aceitar, nasce (ou é reaproveitado) o vínculo do tipo diária: o período vira disponibilidade datada, o barbeiro faz todos os serviços ativos pelo preço da barbearia e a regra é ativada só naquele dia (ADR-0026). Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
 
 **Avaliação e painel**
 - R19. **Avaliação:** o cliente dá nota de 1 a 5 e comentário opcional a um agendamento **concluído** dele. Uma por agendamento.
