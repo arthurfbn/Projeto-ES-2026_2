@@ -86,7 +86,21 @@ gh label create infra --color D4C5F9
 2. **Developers → API keys** (modo teste): anote `pk_test_...` e `sk_test_...`.
 3. **Settings → Branding**: nome "Shavey", cor primária `#17293F`, destaque `#C9973F`, ícone exportado de `docs/brand/shavey-simbolo-negativo.svg` como PNG.
 4. Convide o Bruno em **Settings → Team** (papel Developer).
-5. O webhook (`https://<api>.up.railway.app/webhooks/payments/stripe`) é criado na semana 2.
+5. **Webhooks (um por ambiente, na mesma conta de teste).** Em **Developers → Webhooks → Add endpoint**, com os eventos `checkout.session.completed` e `checkout.session.expired`:
+
+   | Ambiente | URL do endpoint |
+   |---|---|
+   | `develop` | `https://projeto-es-20262-develop-96aec1f9.up.railway.app/webhooks/payments/stripe` |
+   | `production` | `https://projeto-es-20262-production.up.railway.app/webhooks/payments/stripe` |
+
+   - Aponte direto para o Railway, não para o `/api` da Vercel.
+   - Cada endpoint tem o seu **Signing secret** (`whsec_...`), que vai no `STRIPE_WEBHOOK_SECRET` do ambiente dele.
+   - A `sk_test_...` é a mesma nos dois ambientes. A API recusa `sk_live_` (ADR-0007): até a produção usa modo teste.
+   - Os dois endpoints recebem os eventos um do outro. Isso não causa problema: a API responde 200 e ignora pagamento que não é dela.
+6. **No Railway** (ambiente → serviço da API → **Variables**): `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`, sempre as duas juntas, e depois **Deploy**. Sem elas, o pagamento online responde "indisponível" e o webhook responde 503.
+7. **Teste:** no site do ambiente, agende com "Online agora" → cartão `4242 4242 4242 4242`, qualquer data futura e qualquer CVC → "Pagamento confirmado.". Em **Developers → Webhooks → endpoint**, a entrega deve estar com 200.
+   - 400 = `whsec_` de outro endpoint.
+   - 503 = faltou variável.
 
 ## 6. Sentry (erros) [A ou B]
 
@@ -161,18 +175,18 @@ Guarde num gerenciador de senhas compartilhado (ex.: Bitwarden com uma coleção
 |---|---|---|
 | `DATABASE_URL` | Railway (API) | `${{Postgres.DATABASE_URL}}` |
 | `SESSION_SECRET` | Railway (API) | gerar (abaixo) |
-| `STRIPE_SECRET_KEY` | Railway (API) | Stripe → API keys (`sk_test_...`) |
-| `STRIPE_WEBHOOK_SECRET` | Railway (API) | semana 2, ao criar o webhook (`whsec_...`) |
+| `STRIPE_SECRET_KEY` | Railway (API), `develop` e `production` | Stripe → API keys (`sk_test_...`), a mesma nos dois |
+| `STRIPE_WEBHOOK_SECRET` | Railway (API), `develop` e `production` | o `whsec_...` do endpoint **daquele** ambiente (seção 5b) |
+| `SEED_DEMO_PASSWORD` | só na sua máquina, ao rodar a seed | senha das contas `@shavey.test` (seção 11) |
 | `SENTRY_DSN` | Railway (API) | Sentry → `shavey-api` |
 | `API_URL` (rewrite) | `apps/web/vercel.json` | URL `*.up.railway.app` (não é segredo) |
-| `VITE_STRIPE_PUBLISHABLE_KEY` | Vercel (web) | Stripe (`pk_test_...`) |
 | `VITE_SENTRY_DSN` | Vercel (web) | Sentry → `shavey-web` |
 
 Gerar o `SESSION_SECRET`:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
-Variáveis `VITE_*` são públicas (vão para o navegador): nunca coloque segredo nelas.
+Variáveis `VITE_*` são públicas (vão para o navegador): nunca coloque segredo nelas. A web não precisa de chave do Stripe: o Checkout é hospedado pelo Stripe, e a API devolve a URL dele.
 
 ---
 
@@ -212,6 +226,21 @@ Variáveis `VITE_*` são públicas (vão para o navegador): nunca coloque segred
 
 ### Produção (`main`)
 - No Railway, ambiente `production`, serviço da API: `WEB_ORIGINS` = URL de produção da Vercel.
+
+### Seed da demo num ambiente do Railway
+A seed cria as contas `@shavey.test`, as barbearias da demo e a comissão "Padrão 40%". É idempotente: num banco já semeado, ela acrescenta só o que faltar (por exemplo, a comissão).
+
+1. Ambiente → serviço **Postgres** → **Variables**: copie a `DATABASE_PUBLIC_URL`.
+   - Se ela não existir, habilite o **TCP Proxy** em **Settings → Networking**.
+   - A `DATABASE_URL` (host `postgres.railway.internal`) só funciona dentro do Railway.
+2. Na sua máquina, em `apps/api`:
+   ```
+   DATABASE_URL="<DATABASE_PUBLIC_URL>" SEED_DEMO_PASSWORD="<senha da demo>" pnpm db:seed
+   ```
+3. Alternativa com o Railway CLI, sem colar a URL: `railway link` (projeto e ambiente) → `railway status` (nome do serviço Postgres) → com `SEED_DEMO_PASSWORD` exportada na sessão:
+   ```
+   railway run -s <serviço Postgres> bash -c 'DATABASE_URL="$DATABASE_PUBLIC_URL" pnpm --filter @shavey/api db:seed'
+   ```
 
 ## Pronto para começar quando
 - [ ] Bruno aceitou o convite do repositório

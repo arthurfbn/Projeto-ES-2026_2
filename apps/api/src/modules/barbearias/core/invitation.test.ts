@@ -36,6 +36,7 @@ describe('planInvitation (R10, R11)', () => {
         inviteeUserId: inviteeId,
         kind: 'barber',
         isExclusive: true,
+        createdAt,
         expiresAt: new Date('2026-11-28T10:00:00-03:00'),
       },
     })

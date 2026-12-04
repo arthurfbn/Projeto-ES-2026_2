@@ -1,0 +1,121 @@
+import type { Clock } from '../../../shared/clock'
+import type { Result } from '../../../shared/result'
+import type { OnSitePayment } from '../core/attendance'
+import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
+import type { AvailabilityWindow, BusyInterval } from '../core/slots'
+
+/** Barbeiro que realiza o serviço na barbearia, com preço e duração que valem para ele. */
+export type OfferedBarber = {
+  membershipId: string
+  userId: string
+  isActive: boolean
+  acceptsAppointments: boolean
+  priceCents: number
+  durationMinutes: number
+  /** Disponibilidade dele nesta barbearia. */
+  availability: AvailabilityWindow[]
+}
+
+export type ServiceOffer = { serviceIsActive: boolean; barbers: OfferedBarber[] }
+
+/**
+ * Implementada pelo módulo barbearias (dono de serviços, vínculos e disponibilidade), injetada na
+ * composição: este módulo não lê as tabelas dele (ADR-0003).
+ */
+export interface BookingCatalog {
+  /** null = o serviço não é desta barbearia. */
+  serviceOffer(input: { barbershopId: string; serviceId: string }): Promise<ServiceOffer | null>
+  /** Nomes para a Agenda (R12, R15). */
+  labels(input: {
+    barbershopIds: readonly string[]
+    serviceIds: readonly string[]
+  }): Promise<{ barbershops: Map<string, string>; services: Map<string, string> }>
+  /** R15: o usuário é gerente da barbearia. */
+  isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
+}
+
+/** Agendamentos ativos (R5) e do dia (R8), lidos da tabela `appointments`. */
+export interface AppointmentReader {
+  /** Agendamentos ativos de cada barbeiro (por userId), em qualquer barbearia, que tocam [from, to). */
+  busyByBarber(input: { userIds: string[]; from: Date; to: Date }): Promise<Map<string, BusyInterval[]>>
+  /** Agendamentos no dia naquela barbearia, por vínculo (R8). */
+  countsOnDay(input: { barbershopId: string; from: Date; to: Date }): Promise<Map<string, number>>
+}
+
+export type NewAppointment = AppointmentPlan & {
+  barbershopId: string
+  clientUserId: string
+  barberUserId: string
+  serviceId: string
+}
+
+export type AppointmentRecord = NewAppointment & { id: string }
+
+export interface AppointmentRepository {
+  /** Traduz a constraint de sobreposição do banco (corrida entre dois clientes, CA8) em erro de domínio. */
+  create(appointment: NewAppointment): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
+  /** R12: os que o usuário marcou como cliente ou atende como barbeiro, com início a partir de `from`. */
+  listForUser(input: { userId: string; from: Date }): Promise<AppointmentRecord[]>
+  /** R15: todos os da barbearia em [from, to). */
+  listForBarbershop(input: { barbershopId: string; from: Date; to: Date }): Promise<AppointmentRecord[]>
+  /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
+  recentBarbershopIds(input: { clientUserId: string; limit: number }): Promise<string[]>
+  /** R13: o agendamento pelo id, de qualquer barbearia (quem chama confere barbeiro ou gerente). */
+  findById(appointmentId: string): Promise<AppointmentRecord | null>
+  /** Muda o status só se ainda estiver em `from` (duas ações ao mesmo tempo: só uma vale). */
+  transition(input: { appointmentId: string; from: AppointmentStatus; to: AppointmentStatus }): Promise<boolean>
+  /**
+   * R14: conclui (só se ainda em atendimento) e, se veio, grava o pagamento no local como pago,
+   * numa transação. Devolve false sem gravar nada se o status mudou no meio do caminho.
+   */
+  complete(input: {
+    appointmentId: string
+    barbershopId: string
+    payment: (OnSitePayment & { recordedByUserId: string; paidAt: Date }) | null
+  }): Promise<boolean>
+}
+
+/** Do módulo identidade: nome de cada barbeiro. */
+export interface BarberNames {
+  findNamesByIds(ids: readonly string[]): Promise<Map<string, string>>
+}
+
+/**
+ * R10, R16: abrir o pagamento online de um agendamento pendente (preço congelado + gorjeta).
+ * Implementada pelo módulo pagamentos (`createOnlineCheckout`); a agenda não conhece o provedor.
+ */
+export interface OnlineCheckout {
+  start(input: {
+    barbershopId: string
+    appointmentId: string
+    priceCents: number
+    tipCents: number
+    description: string
+    successUrl: string
+    cancelUrl: string
+  }): Promise<Result<{ checkoutUrl: string }, 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'>>
+}
+
+/**
+ * R19: lançar a comissão do atendimento concluído e pago. Implementada pelo módulo comissões
+ * (`createCommissionLedger`); repetir para o mesmo atendimento não lança de novo.
+ */
+export interface CommissionLedger {
+  record(input: {
+    appointmentId: string
+    barbershopId: string
+    membershipId: string
+    serviceId: string
+    startsAt: Date
+    priceCents: number
+  }): Promise<void>
+}
+
+export type AgendaPorts = {
+  catalog: BookingCatalog
+  appointments: AppointmentReader & AppointmentRepository
+  users: BarberNames
+  checkout: OnlineCheckout
+  commissions: CommissionLedger
+  clock: Clock
+}

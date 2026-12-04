@@ -16,6 +16,7 @@ const router = useRouter()
 
 const links = [
   { to: { name: 'home' }, label: 'Início', icon: 'home' },
+  { to: { name: 'schedule' }, label: 'Agenda', icon: 'schedule' },
   { to: { name: 'create-barbershop' }, label: 'Criar barbearia', icon: 'create' },
 ] as const
 
@@ -77,7 +78,7 @@ const activeClass = 'bg-accent text-accent-foreground'
 
     <nav
       aria-label="Principal"
-      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <RouterLink
         v-for="link in links"

@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import BarbershopScheduleSection from '@/features/agenda/components/BarbershopScheduleSection.vue'
 import { ApiError } from '@/lib/http'
 import { formatCep } from '@/lib/masks'
+import CommissionCatalogSection from '@/features/comissoes/components/CommissionCatalogSection.vue'
 import InviteSection from '../components/InviteSection.vue'
 import ServicesSection from '../components/ServicesSection.vue'
 import TeamSection from '../components/TeamSection.vue'
@@ -88,8 +90,10 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.s
       </section>
 
       <template v-if="data?.roles.manager">
+        <BarbershopScheduleSection :barbershop-id="barbershopId" />
         <ServicesSection :barbershop-id="barbershopId" />
         <TeamSection :barbershop-id="barbershopId" />
+        <CommissionCatalogSection :barbershop-id="barbershopId" />
         <InviteSection :barbershop-id="barbershopId" />
       </template>
     </div>

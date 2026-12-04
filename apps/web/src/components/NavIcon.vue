@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Ícones da navbar (traço, herdam a cor do texto). Decorativos: o rótulo vem do texto ao lado. */
-defineProps<{ name: 'home' | 'create' | 'logout' }>()
+defineProps<{ name: 'home' | 'schedule' | 'create' | 'logout' }>()
 </script>
 
 <template>
@@ -16,6 +16,16 @@ defineProps<{ name: 'home' | 'create' | 'logout' }>()
   >
     <template v-if="name === 'home'">
       <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+    </template>
+    <template v-else-if="name === 'schedule'">
+      <rect
+        x="3"
+        y="4"
+        width="18"
+        height="17"
+        rx="3"
+      />
+      <path d="M8 2v4M16 2v4M3 10h18" />
     </template>
     <template v-else-if="name === 'create'">
       <rect
