@@ -1,8 +1,14 @@
 import { fail, ok, type Result } from '../../../shared/result'
 import type { NewBarberMembership } from './barbershop-creation'
 
-/** Convite (CONTEXT.md, "Convite"; ADR-0018): para ser barbeiro (vínculo) ou gerente da barbearia. */
-export type InvitationKind = 'barber' | 'manager'
+/**
+ * Convite (CONTEXT.md, "Convite"; ADR-0018): para ser barbeiro (vínculo), gerente da barbearia ou
+ * para uma diária (ADR-0026, regras em core/gig.ts).
+ */
+export type InvitationKind = 'barber' | 'manager' | 'gig'
+
+/** Diária proposta no convite: uma data de São Paulo, início e fim em minutos do dia e a regra de comissão. */
+export type GigTerms = { date: string; startMinute: number; endMinute: number; commissionRuleId: string }
 export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'canceled' | 'expired'
 
 /** Convite pendente expira 7 dias depois de criado (R12). */
@@ -20,13 +26,15 @@ export type NewInvitation = {
    */
   createdAt: Date
   expiresAt: Date
+  /** Só no convite de diária. */
+  gig?: GigTerms
 }
 
 /** O que o convidado já tem nesta barbearia (R11). */
 export type InviteeSituation = {
   isManager: boolean
-  /** Vínculo de barbeiro aqui: ativo, inativo ou nenhum. */
-  membership: 'active' | 'inactive' | null
+  /** Vínculo de barbeiro aqui: fixo ativo, fixo inativo, de diária (ADR-0026) ou nenhum. */
+  membership: 'active' | 'inactive' | 'gig' | null
   /** Tipos de convite pendente (não expirado) que ele já tem aqui. */
   pendingKinds: InvitationKind[]
 }
@@ -47,7 +55,7 @@ export function planInvitation(input: {
   barbershopId: string
   invitedByUserId: string
   invitee: { id: string; situation: InviteeSituation } | null
-  kind: InvitationKind
+  kind: Exclude<InvitationKind, 'gig'>
   isExclusive: boolean
   now: Date
 }): Result<NewInvitation, InvitationError> {
@@ -80,6 +88,8 @@ export type InvitationRecord = {
   isExclusive: boolean
   status: InvitationStatus
   expiresAt: Date
+  /** Só no convite de diária. */
+  gig?: GigTerms | null
 }
 
 /** R12: expiração decidida no momento de agir, sem job (ADR-0018). */
@@ -115,7 +125,7 @@ export type AcceptanceError =
   | 'LEAVE_CONFIRMATION_REQUIRED'
 
 /** Estado que permite responder: é do convidado (quando for o caso), pendente e não expirado. */
-function checkOpen(
+export function checkOpen(
   invitation: InvitationRecord,
   now: Date,
 ): Result<null, 'INVITATION_NOT_PENDING' | 'INVITATION_EXPIRED'> {
@@ -125,7 +135,8 @@ function checkOpen(
 }
 
 /**
- * R12–R14c: só o convidado aceita, só convite pendente e não expirado.
+ * R12–R14c: só o convidado aceita, só convite pendente e não expirado. O convite de diária tem o
+ * seu próprio aceite (`planGigAcceptance`, em core/gig.ts).
  * - Gerente: cria a gerência.
  * - Barbeiro: cria o vínculo contratado no aceite, aprovado por quem convidou, ativo, aceitando
  *   agendamentos e com a exclusividade proposta. Com vínculo exclusivo ativo em outra barbearia,
@@ -205,6 +216,6 @@ export function planInvitationClosing(input: {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function addDays(date: Date, days: number): Date {
+export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * DAY_MS)
 }
