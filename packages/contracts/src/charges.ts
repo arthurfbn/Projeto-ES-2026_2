@@ -15,6 +15,8 @@ export const outstandingChargeSchema = z.object({
   barbershop: z.object({ id: z.uuid(), name: z.string() }),
   /** null só se o agendamento não for encontrado (não deveria acontecer). */
   appointment: z.object({ id: z.uuid(), startsAt: z.iso.datetime(), serviceName: z.string() }).nullable(),
+  /** Spec 004, R12: a contestação mais recente da cobrança; null = nunca contestada. */
+  dispute: z.object({ id: z.uuid(), status: z.enum(['open', 'accepted', 'rejected']) }).nullable(),
 })
 
 export const outstandingChargesResponseSchema = z.object({
