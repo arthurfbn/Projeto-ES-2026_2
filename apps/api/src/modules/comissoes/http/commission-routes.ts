@@ -2,6 +2,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import { z } from 'zod'
 import {
   activateCommissionRuleRequestSchema,
+  barberDashboardQuerySchema,
+  dashboardErrorMessages,
+  type BarberDashboardResponse,
   commissionEntriesQuerySchema,
   commissionErrorMessages,
   createCommissionRuleRequestSchema,
@@ -22,6 +25,7 @@ import {
   listCatalog,
   listOwnActivations,
 } from '../app/commissions'
+import { barberDashboardOf } from '../app/dashboard'
 import { listEntries, listOwnEntries } from '../app/entries'
 import type { CommissionPorts } from '../app/ports'
 
@@ -144,6 +148,21 @@ export function registerCommissionRoutes(
     const result = await endActivation(ports, { ...scope, endsOn: input.endsOn })
     if (!result.ok) return sendError(reply, result.error)
     const body: CommissionActivationResponse = { activation: result.value }
+    return reply.send(body)
+  })
+
+  // R20: painel do barbeiro, só com os dados de quem pede.
+  app.get('/me/dashboard', auth, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+    const query = barberDashboardQuerySchema.safeParse(request.query)
+    if (!query.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Filtro inválido.' })
+
+    const result = await barberDashboardOf(ports, { userId: request.user.id, ...query.data })
+    if (!result.ok) {
+      const body = { error: result.error, message: dashboardErrorMessages[result.error] }
+      return reply.code(result.error === 'BARBERSHOP_NOT_FOUND' ? 404 : 400).send(body)
+    }
+    const body: BarberDashboardResponse = result.value
     return reply.send(body)
   })
 
