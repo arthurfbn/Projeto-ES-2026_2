@@ -38,7 +38,7 @@ export async function startAppointment(
   return moveTo(ports, appointment, plan.value)
 }
 
-/** R13: o cliente não veio (a partir do horário marcado). */
+/** R13: o cliente não veio (a partir do horário marcado). Spec 004, R7: sem pagamento, nasce a cobrança. */
 export async function markNoShow(
   ports: AgendaPorts,
   actor: Actor,
@@ -47,10 +47,27 @@ export async function markNoShow(
   if (!appointment) return fail('APPOINTMENT_NOT_FOUND')
   const plan = planNoShow({ ...appointment, now: ports.clock.now() })
   if (!plan.ok) return plan
-  return moveTo(ports, appointment, plan.value)
+  const moved = await moveTo(ports, appointment, plan.value)
+  if (!moved.ok) return moved
+
+  try {
+    await ports.noShows.settle({
+      appointmentId: appointment.id,
+      barbershopId: appointment.barbershopId,
+      clientUserId: appointment.clientUserId,
+      priceCents: appointment.priceCents,
+    })
+  } catch (error) {
+    // "Não compareceu" já está gravado; a cobrança que falhou vai para o relatório de erros.
+    ports.errors.capture(error, { step: 'no_show_settlement', appointmentId: appointment.id })
+  }
+  return moved
 }
 
-/** R13, R14: conclui; pago no local, registra o pagamento (preço congelado + gorjeta). */
+/**
+ * R13, R14, R19: conclui; pago no local, registra o pagamento (preço congelado + gorjeta). Concluído
+ * é sempre pago (o online só é iniciado depois de confirmado pelo pagamento), então lança a comissão.
+ */
 export async function completeAppointment(
   ports: AgendaPorts,
   input: Actor & { method?: OnSiteMethod; tipCents?: number },
@@ -70,5 +87,15 @@ export async function completeAppointment(
     barbershopId: appointment.barbershopId,
     payment: plan.value.payment && { ...plan.value.payment, recordedByUserId: input.userId, paidAt: ports.clock.now() },
   })
-  return completed ? ok(plan.value.status) : fail('INVALID_STATUS')
+  if (!completed) return fail('INVALID_STATUS')
+
+  await ports.commissions.record({
+    appointmentId: appointment.id,
+    barbershopId: appointment.barbershopId,
+    membershipId: appointment.membershipId,
+    serviceId: appointment.serviceId,
+    startsAt: appointment.startsAt,
+    priceCents: appointment.priceCents,
+  })
+  return ok(plan.value.status)
 }

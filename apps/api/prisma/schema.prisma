@@ -33,8 +33,15 @@ model User {
   clientAppointments    Appointment[]       @relation("AppointmentClient")
   cancelledAppointments Appointment[]       @relation("AppointmentCanceller")
   notices               Notice[]
+  reviews               Review[]            @relation("ReviewClient")
   scheduleClosures      ScheduleClosure[]
   recordedPayments      Payment[]           @relation("PaymentRecorder")
+  outstandingCharges    OutstandingCharge[] @relation("OutstandingChargeClient")
+  blocksAsBarber        ClientBlock[]       @relation("ClientBlockBarber")
+  blocksAsClient        ClientBlock[]       @relation("ClientBlockClient")
+  blocksCreated         ClientBlock[]       @relation("ClientBlockCreator")
+  disputesOpened        ChargeDispute[]     @relation("ChargeDisputeClient")
+  disputesDecided       ChargeDispute[]     @relation("ChargeDisputeDecider")
 
   @@map("users")
 }
@@ -75,6 +82,7 @@ model Barbershop {
   services         Service[]
   invitations      Invitation[]
   scheduleClosures ScheduleClosure[]
+  commissionRules  CommissionRule[]
 
   @@map("barbershops")
 }
@@ -111,9 +119,11 @@ model BarberMembership {
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   allowedShifts       AllowedShift[]
 
-  barberServices BarberService[]
-  availabilities BarberAvailability[]
-  appointments   Appointment[]
+  barberServices        BarberService[]
+  availabilities        BarberAvailability[]
+  appointments          Appointment[]
+  commissionActivations CommissionActivation[]
+  commissionEntries     CommissionEntry[]
 
   @@unique([barbershopId, userId])
   @@unique([id, barbershopId])
@@ -134,8 +144,10 @@ model Service {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  barberServices BarberService[]
-  appointments   Appointment[]
+  barberServices    BarberService[]
+  appointments      Appointment[]
+  commissionRules   CommissionRule[]
+  commissionEntries CommissionEntry[]
 
   @@unique([id, barbershopId])
   @@index([barbershopId])
@@ -311,12 +323,32 @@ model Appointment {
   createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz
   payments             Payment[]
+  outstandingCharge    OutstandingCharge?
+  commissionEntry      CommissionEntry?
+  review               Review?
 
   @@unique([id, barbershopId])
   @@index([barberUserId, startsAt])
   @@index([barbershopId, startsAt])
   @@index([clientUserId, startsAt])
   @@map("appointments")
+}
+
+/// Avaliação (spec 004, R19): nota de 1 a 5 e comentário opcional do cliente a um agendamento
+/// concluído dele. Uma por agendamento (UNIQUE); não é editada.
+model Review {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId  String      @map("barbershop_id") @db.Uuid
+  appointmentId String      @unique @map("appointment_id") @db.Uuid
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  clientUserId  String      @map("client_user_id") @db.Uuid
+  client        User        @relation("ReviewClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  rating        Int         @db.SmallInt
+  comment       String?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([barbershopId, createdAt])
+  @@map("reviews")
 }
 
 // ─── Pagamentos (spec 003, R14, R16, R17; ADR-0007, ADR-0013, ADR-0017) ─────
@@ -353,28 +385,241 @@ enum OnSitePaymentMethod {
 /// Valor (preço congelado) e gorjeta separados (ADR-0023). Pago no local nasce `paid` com a forma
 /// usada; o online (#49) usa os campos do provedor.
 model Payment {
-  id                String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  barbershopId      String               @map("barbershop_id") @db.Uuid
-  appointmentId     String               @map("appointment_id") @db.Uuid
-  appointment       Appointment          @relation(fields: [appointmentId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
-  provider          PaymentProvider
-  providerSessionId String?              @map("provider_session_id")
-  providerPaymentId String?              @map("provider_payment_id")
-  onSiteMethod      OnSitePaymentMethod? @map("on_site_method")
-  amountCents       Int                  @map("amount_cents")
-  tipCents          Int                  @default(0) @map("tip_cents")
-  currency          String               @default("brl") @db.Char(3)
-  status            PaymentStatus
-  paidAt            DateTime?            @map("paid_at") @db.Timestamptz
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId        String               @map("barbershop_id") @db.Uuid
+  appointmentId       String               @map("appointment_id") @db.Uuid
+  appointment         Appointment          @relation(fields: [appointmentId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  provider            PaymentProvider
+  providerSessionId   String?              @map("provider_session_id")
+  providerPaymentId   String?              @map("provider_payment_id")
+  onSiteMethod        OnSitePaymentMethod? @map("on_site_method")
+  amountCents         Int                  @map("amount_cents")
+  tipCents            Int                  @default(0) @map("tip_cents")
+  currency            String               @default("brl") @db.Char(3)
+  status              PaymentStatus
+  paidAt              DateTime?            @map("paid_at") @db.Timestamptz
   /// Quem registrou o pagamento no local (barbeiro do agendamento ou gerente).
-  recordedByUserId  String?              @map("recorded_by_user_id") @db.Uuid
-  recordedBy        User?                @relation("PaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
-  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  recordedByUserId    String?              @map("recorded_by_user_id") @db.Uuid
+  recordedBy          User?                @relation("PaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  /// Spec 004, R6: quanto voltou ao cliente no cancelamento (parte recuperável + gorjeta) e quando.
+  refundedCents       Int?                 @map("refunded_cents")
+  refundedAt          DateTime?            @map("refunded_at") @db.Timestamptz
+  /// Spec 004, R9: pagamento que quita uma cobrança em aberto (nulo = paga o agendamento).
+  outstandingChargeId String?              @map("outstanding_charge_id") @db.Uuid
+  outstandingCharge   OutstandingCharge?   @relation(fields: [outstandingChargeId], references: [id], onDelete: Restrict)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([appointmentId])
   @@index([barbershopId, createdAt])
+  @@index([outstandingChargeId])
   @@map("payments")
+}
+
+/// Por que nasceu a cobrança em aberto (spec 004, R7).
+enum OutstandingChargeReason {
+  late_cancellation
+  no_show
+
+  @@map("outstanding_charge_reason")
+}
+
+/// Aberta até ser quitada (R9, #67).
+enum OutstandingChargeStatus {
+  open
+  settled
+
+  @@map("outstanding_charge_status")
+}
+
+/// Cobrança em aberto (spec 004, R7; ADR-0012): a parte não recuperável do preço congelado de um
+/// agendamento não pago que foi cancelado, ou de um não comparecimento. Uma por agendamento.
+model OutstandingCharge {
+  id            String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId  String                  @map("barbershop_id") @db.Uuid
+  appointmentId String                  @unique @map("appointment_id") @db.Uuid
+  appointment   Appointment             @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  clientUserId  String                  @map("client_user_id") @db.Uuid
+  client        User                    @relation("OutstandingChargeClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  amountCents   Int                     @map("amount_cents")
+  reason        OutstandingChargeReason
+  status        OutstandingChargeStatus @default(open)
+  settledAt     DateTime?               @map("settled_at") @db.Timestamptz
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz
+  payments      Payment[]
+  blocks        ClientBlock[]
+  disputes      ChargeDispute[]
+
+  @@index([clientUserId, status])
+  @@index([barbershopId, status])
+  @@map("outstanding_charges")
+}
+
+/// Alcance do bloqueio (spec 004, R10): a barbearia inteira (gerente) ou só um barbeiro (ele mesmo).
+enum ClientBlockScope {
+  barbershop
+  barber
+
+  @@map("client_block_scope")
+}
+
+/// Bloqueio (spec 004, R10, R11; CONTEXT "Bloqueio"): nasce de uma cobrança em aberto e não cai com a
+/// quitação; desbloquear apaga a linha. No máximo um por cliente na barbearia e um por barbeiro.
+model ClientBlock {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String            @map("barbershop_id") @db.Uuid
+  scope           ClientBlockScope
+  /// Só no bloqueio de um barbeiro: quem bloqueou para si.
+  barberUserId    String?           @map("barber_user_id") @db.Uuid
+  barber          User?             @relation("ClientBlockBarber", fields: [barberUserId], references: [id], onDelete: Restrict)
+  clientUserId    String            @map("client_user_id") @db.Uuid
+  client          User              @relation("ClientBlockClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  /// A cobrança que motivou o bloqueio (R11: a lista mostra quando foi quitada).
+  chargeId        String            @map("charge_id") @db.Uuid
+  charge          OutstandingCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  createdBy       User              @relation("ClientBlockCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([barbershopId, clientUserId])
+  @@map("client_blocks")
+}
+
+/// Estados da contestação (spec 004, R12).
+enum ChargeDisputeStatus {
+  open
+  accepted
+  rejected
+
+  @@map("charge_dispute_status")
+}
+
+/// Contestação (spec 004, R12; CONTEXT "Contestação"): o cliente declara ter pago no local uma cobrança
+/// em aberto; um gerente aceita (pagamento registrado, cobrança quitada) ou recusa. No máximo uma
+/// aberta por cobrança (índice parcial na migration).
+model ChargeDispute {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String              @map("barbershop_id") @db.Uuid
+  chargeId        String              @map("charge_id") @db.Uuid
+  charge          OutstandingCharge   @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  clientUserId    String              @map("client_user_id") @db.Uuid
+  client          User                @relation("ChargeDisputeClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  /// O que o cliente declarou (opcional, até 300 caracteres).
+  note            String?
+  status          ChargeDisputeStatus @default(open)
+  decidedByUserId String?             @map("decided_by_user_id") @db.Uuid
+  decidedBy       User?               @relation("ChargeDisputeDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  decidedAt       DateTime?           @map("decided_at") @db.Timestamptz
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([barbershopId, status])
+  @@index([chargeId])
+  @@map("charge_disputes")
+}
+
+// ─── Comissões (spec 003, R18, R18a; ADR-0014, ADR-0025) ───────────────────
+
+enum CommissionKind {
+  percentage
+  fixed
+  tiered
+
+  @@map("commission_kind")
+}
+
+/// Regra do catálogo da barbearia: nome, tipo, escopo (geral = service_id nulo) e duração em dias
+/// (nula = sem fim). Não é editada e não paga ninguém sozinha: vale quando é ativada (ADR-0025).
+model CommissionRule {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId String         @map("barbershop_id") @db.Uuid
+  barbershop   Barbershop     @relation(fields: [barbershopId], references: [id], onDelete: Restrict)
+  name         String
+  /// Nulo = geral. A FK composta garante que o serviço é da mesma barbearia.
+  serviceId    String?        @map("service_id") @db.Uuid
+  service      Service?       @relation(fields: [serviceId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  kind         CommissionKind
+  /// Percentual em pontos-base (100% = 10000), só na percentual.
+  percentageBp Int?           @map("percentage_bp")
+  /// Valor por atendimento, só na fixa.
+  fixedCents   Int?           @map("fixed_cents")
+  /// Faixas [{ upToCents, percentageBp }], a última sem limite; só na escalonada.
+  tiers        Json?
+  /// Quantos dias cada ativação dura; nulo = sem fim.
+  durationDays Int?           @map("duration_days")
+  /// Dias da semana em que vale (0 = domingo … 6 = sábado), em ordem; vazio = todos os dias (#82).
+  weekdays     Int[]          @default([])
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  activations CommissionActivation[]
+  entries     CommissionEntry[]
+
+  @@unique([id, barbershopId])
+  @@index([barbershopId, createdAt])
+  @@map("commission_rules")
+}
+
+/// Aplicação de uma regra do catálogo a um barbeiro, com data de início; o fim vem da duração.
+/// Ativações podem se sobrepor: a precedência (ADR-0025) decide qual vale em cada atendimento.
+model CommissionActivation {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId String           @map("barbershop_id") @db.Uuid
+  ruleId       String           @map("rule_id") @db.Uuid
+  rule         CommissionRule   @relation(fields: [ruleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  membershipId String           @map("membership_id") @db.Uuid
+  membership   BarberMembership @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  startsOn     DateTime         @map("starts_on") @db.Date
+  /// Nulo = sem fim (a regra não tem duração).
+  endsOn       DateTime?        @map("ends_on") @db.Date
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  entries CommissionEntry[]
+
+  @@index([membershipId, startsOn])
+  @@index([ruleId])
+  @@map("commission_activations")
+}
+
+/// Lançamento de comissão (R19, R20): nasce uma vez por atendimento concluído e pago, com a regra e a
+/// ativação aplicadas e a base (preço congelado, sem gorjeta). Regra nula = "sem regra", valor zero.
+/// Não é editado: ativar uma regra depois não recalcula o passado.
+model CommissionEntry {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String                @map("barbershop_id") @db.Uuid
+  appointmentId   String                @unique @map("appointment_id") @db.Uuid
+  appointment     Appointment           @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  membershipId    String                @map("membership_id") @db.Uuid
+  membership      BarberMembership      @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  serviceId       String                @map("service_id") @db.Uuid
+  service         Service               @relation(fields: [serviceId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  /// Dia do atendimento no calendário de São Paulo: define a regra e o mês do faturamento.
+  attendedOn      DateTime              @map("attended_on") @db.Date
+  baseCents       Int                   @map("base_cents")
+  commissionCents Int                   @map("commission_cents")
+  ruleId          String?               @map("rule_id") @db.Uuid
+  rule            CommissionRule?       @relation(fields: [ruleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  activationId    String?               @map("activation_id") @db.Uuid
+  activation      CommissionActivation? @relation(fields: [activationId], references: [id], onDelete: Restrict)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([membershipId, attendedOn])
+  @@map("commission_entries")
+}
+
+/// Evento de webhook do provedor de pagamento já processado (ADR-0007, ADR-0017): o par
+/// (provider, provider_event_id) é único, então o mesmo evento entregue de novo não é aplicado duas vezes.
+model PaymentEvent {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider        PaymentProvider
+  providerEventId String          @map("provider_event_id")
+  type            String
+  receivedAt      DateTime        @default(now()) @map("received_at") @db.Timestamptz
+
+  @@unique([provider, providerEventId])
+  @@map("payment_events")
 }
 
 // ─── Avisos (spec 004, R5; ADR-0019) ─────────────────────────────────────────

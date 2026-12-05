@@ -35,6 +35,12 @@ ALTER TABLE "notices" ADD CONSTRAINT "notices_user_id_fkey" FOREIGN KEY ("user_i
 
 
 
+-- Agendamentos já cancelados antes desta migration (pagamento online expirado ou que não abriu)
+-- foram cancelados pelo sistema: recebem quando (a última atualização) e 100% recuperável.
+UPDATE "appointments"
+SET "cancelled_at" = "updated_at", "cancelled_by" = 'system', "refundable_percentage" = 100
+WHERE "status" = 'cancelled' AND "cancelled_at" IS NULL;
+
 -- Garantias de domínio no banco (manual; skill banco-migrations)
 -- Cancelado ⇔ tem data e papel de quem cancelou; usuário só falta quando foi o sistema (expiração).
 ALTER TABLE "appointments" ADD CONSTRAINT "appointments_cancellation" CHECK (

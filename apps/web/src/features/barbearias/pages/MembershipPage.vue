@@ -5,6 +5,9 @@ import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/lib/http'
 import { formatCep } from '@/lib/masks'
 import { summarizeWindows } from '@/lib/weekly-windows'
+import OwnCommissionSection from '@/features/comissoes/components/OwnCommissionSection.vue'
+import BarbershopCharges from '@/features/pagamentos/components/BarbershopCharges.vue'
+import ClientBlocks from '@/features/pagamentos/components/ClientBlocks.vue'
 import AvailabilitySection from '../components/AvailabilitySection.vue'
 import { useOwnMembership } from '../queries'
 
@@ -147,6 +150,13 @@ const shiftLines = computed(() => summarizeWindows(membership.value?.shift ?? []
         :membership-id="membership.id"
         :is-active="membership.isActive"
       />
+
+      <OwnCommissionSection :membership-id="membership.id" />
+      <BarbershopCharges
+        :barbershop-id="membership.barbershop.id"
+        as="barber"
+      />
+      <ClientBlocks :barbershop-id="membership.barbershop.id" />
     </template>
   </AppShell>
 </template>

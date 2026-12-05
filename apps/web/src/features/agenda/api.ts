@@ -16,16 +16,34 @@ import {
   barbershopScheduleResponseSchema,
   myAppointmentsResponseSchema,
   recentBarbershopsResponseSchema,
+  reviewResponseSchema,
+  type Review,
+  type ReviewRequest,
   type BarbershopScheduleResponse,
   type MyAppointment,
   type RecentBarbershopsResponse,
 } from '@shavey/contracts'
 import { apiDelete, apiGet, apiPost } from '@/lib/http'
 
-/** R12: agenda de quem entrou, de hoje em diante; `onlyClient` = "Meus agendamentos". */
-export async function fetchMyAppointments(onlyClient: boolean, signal?: AbortSignal): Promise<MyAppointment[]> {
-  const path = onlyClient ? '/me/appointments?como=cliente' : '/me/appointments'
+/**
+ * R12, R19: agenda de quem entrou. Sem `past`, de hoje em diante; com `past`, os anteriores (do
+ * mais recente ao mais antigo). `onlyClient` = "Meus agendamentos".
+ */
+export async function fetchMyAppointments(
+  input: { onlyClient: boolean; past?: boolean },
+  signal?: AbortSignal,
+): Promise<MyAppointment[]> {
+  const query = new URLSearchParams()
+  if (input.onlyClient) query.set('como', 'cliente')
+  if (input.past) query.set('quando', 'anteriores')
+  const search = query.toString()
+  const path = search ? `/me/appointments?${search}` : '/me/appointments'
   return (await apiGet(path, myAppointmentsResponseSchema, { signal })).appointments
+}
+
+/** R19: o cliente avalia o atendimento concluído (uma vez). */
+export async function reviewAppointment(appointmentId: string, input: ReviewRequest): Promise<Review> {
+  return (await apiPost(`/appointments/${encodeURIComponent(appointmentId)}/review`, input, reviewResponseSchema)).review
 }
 
 /** R4: barbearias onde já agendou, da mais recente para a mais antiga. */

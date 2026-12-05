@@ -47,6 +47,7 @@ const asClient: MyAppointment = {
   clientName: 'Zé',
   startsAt: '2026-11-30T13:00:00.000Z',
   endsAt: '2026-11-30T13:30:00.000Z',
+  review: null,
 }
 /** O mesmo atendimento da Bia, como a Gestão vê (sem `role`). */
 const biaAppointment: ScheduleAppointment = {
@@ -59,7 +60,7 @@ const biaAppointment: ScheduleAppointment = {
   startsAt: '2026-11-30T14:00:00.000Z',
   endsAt: '2026-11-30T14:30:00.000Z',
 }
-const asBarber: MyAppointment = { ...biaAppointment, role: 'barber' }
+const asBarber: MyAppointment = { ...biaAppointment, role: 'barber', review: null }
 
 function api(options: { recent?: RecentBarbershopsResponse['barbershops']; requested?: string[] } = {}) {
   server.use(

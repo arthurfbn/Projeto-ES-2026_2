@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Appointment, PageService, Slot } from '@shavey/contracts'
+import type { Appointment, PageService, PaymentMethod, Slot } from '@shavey/contracts'
+import TextField from '@/components/TextField.vue'
 import { ApiError } from '@/lib/http'
 import { formatTime, nextDays, todaySaoPaulo } from '@/lib/dates'
-import { formatCents } from '@/lib/money'
+import { formatCents, parseMoneyToCents } from '@/lib/money'
+import { goToExternal } from '@/lib/navigation'
 import { useCreateAppointment, useSlots } from '../queries'
 
 /**
- * Agendar um serviço (spec 003, R5–R11): barbeiro ou "qualquer barbeiro" → dia → horário →
- * pagar no local. O barbeiro atribuído e o preço aparecem antes de confirmar (ADR-0023).
+ * Agendar um serviço (spec 003, R5–R11, R16): barbeiro ou "qualquer barbeiro" → dia → horário →
+ * pagar no local ou online (com gorjeta opcional). O barbeiro atribuído e o preço aparecem antes de
+ * confirmar (ADR-0023). Online leva ao Checkout do provedor; quem confirma é o webhook.
  */
 const props = defineProps<{ barbershopId: string; service: PageService }>()
 const emit = defineEmits<{ close: [] }>()
@@ -37,21 +40,42 @@ watch([barberChoice, date], () => {
 const prices = computed(() => props.service.barbers.map((barber) => barber.priceCents))
 const fromPrice = computed(() => Math.min(...prices.value))
 const pricesDiffer = computed(() => new Set(prices.value).size > 1)
+const owesCharges = computed(() => {
+  const error = booking.error.value
+  return error instanceof ApiError && error.error?.error === 'CLIENT_HAS_OPEN_CHARGES'
+})
 const bookingError = computed(() => {
   const error = booking.error.value
   if (!error) return null
   return error instanceof ApiError && error.error?.message ? error.error.message : 'Não foi possível agendar. Tente de novo.'
 })
 
+const paymentMethod = ref<PaymentMethod>('on_site')
+const tip = ref('')
+/** Gorjeta digitada em centavos; vazio = 0; texto inválido = NaN (erro no campo). */
+const tipCents = computed(() => (tip.value.trim() === '' ? 0 : parseMoneyToCents(tip.value)))
+const tipError = computed(() =>
+  paymentMethod.value === 'online' && Number.isNaN(tipCents.value) ? 'Informe a gorjeta em reais, ex.: 5,00.' : undefined,
+)
+const totalCents = computed(() =>
+  (selected.value?.barber.priceCents ?? 0) + (paymentMethod.value === 'online' && !tipError.value ? tipCents.value : 0),
+)
+
 async function confirm() {
-  if (!selected.value) return
+  if (!selected.value || tipError.value) return
   try {
-    const { appointment } = await booking.mutateAsync({
+    const { appointment, checkoutUrl } = await booking.mutateAsync({
       serviceId: props.service.id,
       startsAt: selected.value.startsAt,
-      paymentMethod: 'on_site',
+      paymentMethod: paymentMethod.value,
+      ...(paymentMethod.value === 'online' && tipCents.value > 0 ? { tipCents: tipCents.value } : {}),
       ...(barberChoice.value === ANY ? {} : { membershipId: barberChoice.value }),
     })
+    // Online: o horário fica reservado e o pagamento acontece na página do provedor (ADR-0013).
+    if (checkoutUrl) {
+      goToExternal(checkoutUrl)
+      return
+    }
     booked.value = appointment
   } catch {
     // Horário tomado por outro cliente: a lista é recarregada e a mensagem aparece.
@@ -204,6 +228,12 @@ const dayLabel = (iso: string) => days.find((day) => day.date === date.value)?.l
         role="alert"
       >
         {{ bookingError }}
+        <!-- Spec 004, R8: com cobrança em aberto, o caminho é quitar no Início. -->
+        <RouterLink
+          v-if="owesCharges"
+          :to="{ name: 'home' }"
+          class="font-semibold underline underline-offset-4"
+        >Ir ao Início</RouterLink>
       </p>
 
       <div
@@ -215,16 +245,56 @@ const dayLabel = (iso: string) => days.find((day) => day.date === date.value)?.l
           {{ formatTime(selected.startsAt) }} · {{ formatCents(selected.barber.priceCents) }} ·
           {{ selected.barber.durationMinutes }} min
         </p>
-        <p class="text-sm text-muted-foreground">
-          Pagamento no local, na barbearia.
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-2 font-semibold">
+            Pagamento
+          </legend>
+          <div class="grid grid-cols-2 gap-2">
+            <label
+              v-for="option in [{ value: 'on_site', label: 'No local' }, { value: 'online', label: 'Online agora' }]"
+              :key="option.value"
+              class="flex h-11 cursor-pointer items-center justify-center rounded-md border border-input px-2 text-sm font-semibold has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+            >
+              <input
+                v-model="paymentMethod"
+                type="radio"
+                name="payment-method"
+                :value="option.value"
+                class="sr-only"
+              >
+              {{ option.label }}
+            </label>
+          </div>
+          <p class="text-sm text-muted-foreground">
+            {{
+              paymentMethod === 'online'
+                ? 'Você paga com cartão numa página segura de pagamento (modo de teste). O horário fica reservado por 30 minutos.'
+                : 'Pagamento no local, na barbearia.'
+            }}
+          </p>
+        </fieldset>
+        <TextField
+          v-if="paymentMethod === 'online'"
+          v-model="tip"
+          label="Gorjeta (opcional, R$)"
+          inputmode="decimal"
+          placeholder="0,00"
+          hint="Vai inteira para o barbeiro."
+          :error="tipError"
+        />
+        <p
+          class="font-semibold tabular-nums"
+          data-testid="booking-total"
+        >
+          Total: {{ formatCents(totalCents) }}
         </p>
         <button
           type="button"
           class="flex h-13 items-center justify-center rounded-md bg-primary px-4 font-display text-lg font-extrabold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
-          :disabled="booking.isPending.value"
+          :disabled="booking.isPending.value || Boolean(tipError)"
           @click="confirm"
         >
-          Confirmar agendamento
+          {{ paymentMethod === 'online' ? 'Ir para o pagamento' : 'Confirmar agendamento' }}
         </button>
       </div>
     </template>

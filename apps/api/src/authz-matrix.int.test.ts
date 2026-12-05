@@ -7,10 +7,23 @@ import {
   serviceResponseSchema,
 } from '@shavey/contracts'
 import { buildApp } from './app'
-import { createAgendaModule } from './modules/agenda'
+import {
+  createAgendaModule,
+  createAppointmentPaymentState,
+  createAppointmentSummaries,
+  createAttendanceCounts,
+  createReviewRatings,
+} from './modules/agenda'
 import { createNoticePublisher, createNoticesModule } from './modules/avisos'
-import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from './modules/barbearias'
+import {
+  createBarbershopProfilesQuery,
+  createBarbershopsModule,
+  createBookingCatalog,
+  createCommissionCatalog,
+} from './modules/barbearias'
+import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from './modules/identidade'
+import { createPaymentsModule, createPaymentTips } from './modules/pagamentos'
 import { fixedClock } from './shared/clock'
 import { createDb } from './shared/db/prisma'
 
@@ -42,7 +55,36 @@ async function makeApp() {
     modules: [
       identity,
       createBarbershopsModule({ db, clock, requireUser: identity.requireUser, users }),
-      createAgendaModule({ db, clock, requireUser: identity.requireUser, catalog: createBookingCatalog(db), users, notices: createNoticePublisher(db) }),
+      createAgendaModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        notices: createNoticePublisher(db),
+        commissions: createCommissionLedger(db),
+      }),
+      createPaymentsModule({
+        db,
+        clock,
+        parsers: { stripe: null },
+        appointments: createAppointmentPaymentState(db, clock),
+        summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        gateway: null,
+      }),
+      createCommissionsModule({
+        db,
+        clock,
+        requireUser: identity.requireUser,
+        catalog: createCommissionCatalog(db),
+        users,
+        tips: createPaymentTips(db),
+        ratings: createReviewRatings(db),
+        attendance: createAttendanceCounts(db),
+      }),
       createNoticesModule({ db, requireUser: identity.requireUser }),
     ],
   })
@@ -54,6 +96,12 @@ type Route = { method: Method; url: string; body?: unknown }
 
 let app: App
 let routes: Route[] = []
+/**
+ * Listas da barbearia filtradas pelo papel (gerente: todas; barbeiro: as dos agendamentos dele):
+ * quem não é da barbearia recebe a lista vazia, em vez de 403/404. Não revela nada, mas foge de R23
+ * (decisão da dupla em aberto, PR #79).
+ */
+let filteredLists: { route: Route; key: string }[] = []
 let outsider = ''
 
 function call(token: string | null, { method, url, body }: Route) {
@@ -75,7 +123,7 @@ async function signUp(name: string, email: string) {
 }
 
 beforeAll(async () => {
-  await db.$executeRaw`TRUNCATE TABLE schedule_closures, notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE charge_disputes, client_blocks, outstanding_charges, reviews, commission_entries, commission_activations, commission_rules, schedule_closures, notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
   app = await makeApp()
 
   // Navalha do Léo (gerente que atende), com serviço, disponibilidade, um agendamento do Zé,
@@ -109,9 +157,33 @@ beforeAll(async () => {
     (await call(leo, { method: 'POST', url: '/me/schedule-closures', body: { startsAt: at('11:30'), endsAt: at('12:00') } })).json(),
   ).closure.id
 
+  // Semana 3 do Arthur: regra de comissão ativada para o Léo, e uma cobrança em aberto do Zé
+  // (de outro agendamento) com bloqueio e contestação.
+  await call(leo, { method: 'POST', url: `/barbershops/${shop}/commission-rules`, body: { name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 } })
+  const rule = (await db.commissionRule.findFirstOrThrow({ where: { barbershopId: shop } })).id
+  const activation = (
+    await db.commissionActivation.create({ data: { barbershopId: shop, ruleId: rule, membershipId: membership, startsOn: new Date('2026-12-01') } })
+  ).id
+  const owed = appointmentResponseSchema.parse(
+    (await call(ze, { method: 'POST', url: `/barbershops/${shop}/appointments`, body: { serviceId: service, membershipId: membership, startsAt: at('09:00'), paymentMethod: 'on_site' } })).json(),
+  ).appointment.id
+  const zeId = (await db.user.findUniqueOrThrow({ where: { email: 'ze@exemplo.com' } })).id
+  const leoId = (await db.user.findUniqueOrThrow({ where: { email: 'leo@exemplo.com' } })).id
+  const charge = (
+    await db.outstandingCharge.create({ data: { barbershopId: shop, appointmentId: owed, clientUserId: zeId, amountCents: 5000, reason: 'late_cancellation' } })
+  ).id
+  const block = (
+    await db.clientBlock.create({ data: { barbershopId: shop, scope: 'barbershop', clientUserId: zeId, chargeId: charge, createdByUserId: leoId } })
+  ).id
+  const dispute = (await db.chargeDispute.create({ data: { barbershopId: shop, chargeId: charge, clientUserId: zeId } })).id
+
   outsider = await signUp('Intrusa', 'intrusa@exemplo.com')
 
   const later = { startsAt: at('11:00') }
+  filteredLists = [
+    { route: { method: 'GET', url: `/barbershops/${shop}/outstanding-charges` }, key: 'charges' },
+    { route: { method: 'GET', url: `/barbershops/${shop}/blocks` }, key: 'blocks' },
+  ]
   routes = [
     // Gestão da barbearia (só gerente)
     { method: 'GET', url: `/barbershops/${shop}` },
@@ -146,6 +218,25 @@ beforeAll(async () => {
     { method: 'POST', url: `/appointments/${appointment}/reschedule-proposal`, body: later },
     { method: 'POST', url: `/appointments/${appointment}/reschedule-proposal/accept` },
     { method: 'POST', url: `/appointments/${appointment}/reschedule-proposal/decline` },
+    { method: 'POST', url: `/appointments/${appointment}/review`, body: { rating: 5 } },
+    // Comissões (gerente gerencia; o barbeiro vê as próprias)
+    { method: 'GET', url: `/barbershops/${shop}/commission-rules` },
+    { method: 'POST', url: `/barbershops/${shop}/commission-rules`, body: { name: 'Intrusa', kind: 'percentage', percentageBp: 9000 } },
+    { method: 'POST', url: `/barbershops/${shop}/commission-rules/${rule}/activations`, body: { membershipIds: [membership], startsOn: '2026-12-08' } },
+    { method: 'POST', url: `/barbershops/${shop}/commission-activations/${activation}/end`, body: { endsOn: '2026-12-07' } },
+    { method: 'GET', url: `/barbershops/${shop}/memberships/${membership}/commission-activations` },
+    { method: 'GET', url: `/barbershops/${shop}/memberships/${membership}/commission-entries` },
+    { method: 'GET', url: `/memberships/${membership}/commission-activations` },
+    { method: 'GET', url: `/memberships/${membership}/commission-entries` },
+    // Cobrança em aberto, bloqueio e contestação (cliente da cobrança; barbeiro ou gerente da barbearia)
+    { method: 'POST', url: `/barbershops/${shop}/outstanding-charges/${charge}/settle`, body: { method: 'pix' } },
+    { method: 'POST', url: `/outstanding-charges/${charge}/checkout` },
+    { method: 'POST', url: `/outstanding-charges/${charge}/disputes`, body: { note: null } },
+    { method: 'POST', url: `/barbershops/${shop}/blocks`, body: { chargeId: charge, scope: 'barbershop' } },
+    { method: 'DELETE', url: `/barbershops/${shop}/blocks/${block}` },
+    { method: 'GET', url: `/barbershops/${shop}/disputes` },
+    { method: 'POST', url: `/barbershops/${shop}/disputes/${dispute}/accept`, body: { method: 'cash' } },
+    { method: 'POST', url: `/barbershops/${shop}/disputes/${dispute}/reject` },
     // Fechamento de agenda (só o próprio barbeiro)
     { method: 'DELETE', url: `/me/schedule-closures/${closure}` },
     { method: 'POST', url: '/me/schedule-closures', body: { barbershopId: shop, startsAt: at('09:00'), endsAt: at('10:00') } },
@@ -164,6 +255,9 @@ const sessionOnly: Route[] = [
   { method: 'POST', url: '/me/notices/read' },
   { method: 'GET', url: '/me/recent-barbershops' },
   { method: 'GET', url: '/me/schedule-closures' },
+  { method: 'GET', url: '/me/dashboard' },
+  { method: 'GET', url: '/me/manager-dashboard' },
+  { method: 'GET', url: '/me/outstanding-charges' },
   { method: 'GET', url: '/invitations' },
   { method: 'GET', url: '/barbershops/search?q=navalha' },
   { method: 'GET', url: '/platform-services' },
@@ -171,7 +265,7 @@ const sessionOnly: Route[] = [
 
 describe('matriz de autorização (spec 004, R23)', () => {
   it('visitante recebe 401 em toda rota de negócio', async () => {
-    for (const route of [...routes, ...sessionOnly]) {
+    for (const route of [...routes, ...filteredLists.map((list) => list.route), ...sessionOnly]) {
       const response = await call(null, route)
       expect({ route: `${route.method} ${route.url}`, status: response.statusCode }).toEqual({
         route: `${route.method} ${route.url}`,
@@ -182,20 +276,30 @@ describe('matriz de autorização (spec 004, R23)', () => {
 
   it('usuário sem relação com os dados recebe 403 ou 404, sem revelar nem alterar nada', async () => {
     const before = await snapshot()
+    const allowed: string[] = []
     for (const route of routes) {
       const response = await call(outsider, route)
-      expect({ route: `${route.method} ${route.url}`, denied: [403, 404].includes(response.statusCode) }).toEqual({
+      if (![403, 404].includes(response.statusCode)) allowed.push(`${route.method} ${route.url} → ${response.statusCode} ${response.body}`)
+    }
+    expect(allowed).toEqual([])
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('nas listas filtradas pelo papel, quem não é da barbearia recebe a lista vazia', async () => {
+    for (const { route, key } of filteredLists) {
+      const response = await call(outsider, route)
+      expect({ route: `${route.method} ${route.url}`, status: response.statusCode, items: response.json()[key] }).toEqual({
         route: `${route.method} ${route.url}`,
-        denied: true,
+        status: 200,
+        items: [],
       })
     }
-    expect(await snapshot()).toEqual(before)
   })
 })
 
 /** O que as rotas acima poderiam mudar: nada disso pode mexer depois das chamadas da intrusa. */
 async function snapshot() {
-  const [services, memberships, invitations, appointments, availabilities, closures, barberServices] = await Promise.all([
+  const [services, memberships, invitations, appointments, availabilities, closures, barberServices, money] = await Promise.all([
     db.service.findMany({ select: { id: true, priceCents: true, isActive: true }, orderBy: { id: 'asc' } }),
     db.barberMembership.findMany({ select: { id: true, isActive: true }, orderBy: { id: 'asc' } }),
     db.invitation.findMany({ select: { id: true, status: true }, orderBy: { id: 'asc' } }),
@@ -203,6 +307,15 @@ async function snapshot() {
     db.barberAvailability.count(),
     db.scheduleClosure.count(),
     db.barberService.findMany({ select: { id: true, priceCents: true }, orderBy: { id: 'asc' } }),
+    Promise.all([
+      db.commissionRule.count(),
+      db.commissionActivation.findMany({ select: { id: true, endsOn: true }, orderBy: { id: 'asc' } }),
+      db.outstandingCharge.findMany({ select: { id: true, status: true }, orderBy: { id: 'asc' } }),
+      db.clientBlock.count(),
+      db.chargeDispute.findMany({ select: { id: true, status: true }, orderBy: { id: 'asc' } }),
+      db.payment.count(),
+      db.review.count(),
+    ]),
   ])
-  return { services, memberships, invitations, appointments, availabilities, closures, barberServices }
+  return { services, memberships, invitations, appointments, availabilities, closures, barberServices, money }
 }

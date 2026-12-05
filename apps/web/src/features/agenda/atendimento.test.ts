@@ -22,6 +22,7 @@ const appointmentId = '6b2c3d4e-5f6a-4b7c-9d8e-9f0a1b2c3d4e'
 const attending = (status: AppointmentStatus): MyAppointment => ({
   id: appointmentId,
   role: 'barber',
+  review: null,
   barbershop: { id: '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11', name: 'Navalha' },
   service: { id: '7c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f', name: 'Corte' },
   barber: { membershipId: '4f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c', name: 'Léo' },

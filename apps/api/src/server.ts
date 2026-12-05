@@ -1,7 +1,29 @@
 import { buildApp } from './app'
-import { createAgendaModule } from './modules/agenda'
+import {
+  createAgendaModule,
+  createAppointmentPaymentState,
+  createAppointmentSummaries,
+  createAttendanceCounts,
+  createReviewRatings,
+} from './modules/agenda'
 import { createNoticePublisher, createNoticesModule } from './modules/avisos'
-import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from './modules/barbearias'
+import {
+  createBarbershopProfilesQuery,
+  createBarbershopsModule,
+  createBookingCatalog,
+  createCommissionCatalog,
+} from './modules/barbearias'
+import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
+import {
+  createCancellationSettlement,
+  createDebtCheck,
+  createNoShowSettlement,
+  createOnlineCheckout,
+  createPaymentsModule,
+  createPaymentTips,
+  createStripeEventParser,
+  createStripeGateway,
+} from './modules/pagamentos'
 import { createIdentityModule, createUserDirectory } from './modules/identidade'
 import { systemClock } from './shared/clock'
 import { loadConfig } from './shared/config'
@@ -39,6 +61,8 @@ if (config.sentryDsn) {
 
 const identity = createIdentityModule({ db, clock: systemClock, profiles: createBarbershopProfilesQuery(db) })
 const users = createUserDirectory(db)
+// Stripe de teste (ADR-0007): sem as chaves, o pagamento online responde "indisponível".
+const paymentGateway = config.stripe ? createStripeGateway(config.stripe.secretKey) : null
 
 const app = await buildApp({
   probe: createPrismaDatabaseProbe(db),
@@ -61,6 +85,33 @@ const app = await buildApp({
       catalog: createBookingCatalog(db),
       users,
       notices: createNoticePublisher(db),
+      checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+      commissions: createCommissionLedger(db),
+      settlement: createCancellationSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+      noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+      errors: errorReporter,
+      debts: createDebtCheck(db),
+    }),
+    createPaymentsModule({
+      db,
+      clock: systemClock,
+      parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
+      appointments: createAppointmentPaymentState(db, systemClock),
+      summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+      requireUser: identity.requireUser,
+      catalog: createBookingCatalog(db),
+      users,
+      gateway: paymentGateway,
+    }),
+    createCommissionsModule({
+      db,
+      clock: systemClock,
+      requireUser: identity.requireUser,
+      catalog: createCommissionCatalog(db),
+      users,
+      tips: createPaymentTips(db),
+      ratings: createReviewRatings(db),
+      attendance: createAttendanceCounts(db),
     }),
     createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
