@@ -11,6 +11,7 @@ import { fixedClock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
+import { createNoticePublisher } from '../../avisos'
 import { createCommissionLedger } from '../../comissoes'
 import { createAgendaModule } from '../index'
 
@@ -43,6 +44,7 @@ async function makeApp() {
         catalog: createBookingCatalog(db),
         users,
         commissions: createCommissionLedger(db),
+        notices: createNoticePublisher(db),
       }),
     ],
   })
@@ -128,7 +130,7 @@ const book = (app: App, token: string, shop: Shop, startsAt: string, membershipI
   })
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {

@@ -1,5 +1,9 @@
 import {
   attendanceResponseSchema,
+  cancelAppointmentResponseSchema,
+  cancellationPreviewResponseSchema,
+  type CancelAppointmentResponse,
+  type Cancellation,
   type AttendanceResponse,
   type CompleteAppointmentRequest,
   barbershopScheduleResponseSchema,
@@ -57,4 +61,15 @@ export function fetchBarbershopSchedule(
 ): Promise<BarbershopScheduleResponse> {
   const path = `/barbershops/${encodeURIComponent(barbershopId)}/appointments?date=${encodeURIComponent(date)}`
   return apiGet(path, barbershopScheduleResponseSchema, { signal })
+}
+
+/** Spec 004, R4: quanto o cliente recupera se cancelar agora. */
+export async function fetchCancellationPreview(appointmentId: string, signal?: AbortSignal): Promise<Cancellation> {
+  const path = `/appointments/${encodeURIComponent(appointmentId)}/cancellation`
+  return (await apiGet(path, cancellationPreviewResponseSchema, { signal })).cancellation
+}
+
+/** Spec 004, R1: cancela pelo cliente, pelo barbeiro do agendamento ou pelo gerente. */
+export function cancelAppointment(appointmentId: string): Promise<CancelAppointmentResponse> {
+  return apiPost(`/appointments/${encodeURIComponent(appointmentId)}/cancel`, {}, cancelAppointmentResponseSchema)
 }

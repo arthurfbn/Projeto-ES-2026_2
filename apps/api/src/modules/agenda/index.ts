@@ -1,25 +1,31 @@
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
+import { createConsoleErrorReporter, type ErrorReporter } from '../../shared/observability/error-reporter'
+import { noSettlementYet } from './adapters/no-settlement-yet'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
 import type {
   AgendaPorts,
   BarberNames,
   BookingCatalog,
+  CancellationSettlement,
   CommissionLedger,
   DebtCheck,
   NoShowSettlement,
+  Notices,
   OnlineCheckout,
 } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
+import { registerCancellationRoutes } from './http/cancellation-routes'
 import { registerReviewRoutes } from './http/review-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
-/** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
+/** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento e cancelamento). */
 export type {
   BookingCatalog,
+  CancellationSettlement,
   CommissionLedger,
   DebtCheck,
   NoShowSettlement,
@@ -44,10 +50,14 @@ export type AgendaModuleOptions = {
   clock: Clock
   /** preHandler do módulo identidade: garante `request.user`. */
   requireUser: preHandlerAsyncHookHandler
-  /** Do módulo barbearias: serviço, barbeiros que o realizam e disponibilidade. */
+  /** Do módulo barbearias: serviço, barbeiros que o realizam, disponibilidade e gerentes. */
   catalog: BookingCatalog
   /** Do módulo identidade: nomes dos barbeiros. */
   users: BarberNames
+  /** Do módulo avisos: avisos aos gerentes nos cancelamentos (spec 004, R5). */
+  notices: Notices
+  /** Do módulo pagamentos (#64): reembolso ou cobrança em aberto. Padrão: não faz nada. */
+  settlement?: CancellationSettlement
   /** Do módulo pagamentos: abrir o pagamento online. Sem ele, agendar online responde "indisponível". */
   checkout?: OnlineCheckout
   /** Do módulo comissões: lançar a comissão ao concluir (R19). */
@@ -56,6 +66,8 @@ export type AgendaModuleOptions = {
   noShows?: NoShowSettlement
   /** Do módulo pagamentos: cobrança em aberto barra o agendamento (spec 004, R8). */
   debts?: DebtCheck
+  /** Relatório de erros da composição. Padrão: log no console. */
+  errors?: ErrorReporter
 }
 
 /** Sem o módulo pagamentos, ninguém tem cobrança em aberto. */
@@ -75,10 +87,13 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     catalog: options.catalog,
     appointments: createPrismaAppointmentRepository(options.db),
     users: options.users,
+    notices: options.notices,
+    settlement: options.settlement ?? noSettlementYet,
     checkout: options.checkout ?? paymentUnavailable,
     commissions: options.commissions,
     noShows: options.noShows ?? noNoShowSettlement,
     debts: options.debts ?? noDebts,
+    errors: options.errors ?? createConsoleErrorReporter((obj, msg) => console.error(msg, obj)),
     clock: options.clock,
   }
 
@@ -88,6 +103,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerAppointmentRoutes(app, ports, options.requireUser)
       registerScheduleRoutes(app, ports, options.requireUser)
       registerAttendanceRoutes(app, ports, options.requireUser)
+      registerCancellationRoutes(app, ports, options.requireUser)
       registerReviewRoutes(app, ports, options.requireUser)
     },
   }

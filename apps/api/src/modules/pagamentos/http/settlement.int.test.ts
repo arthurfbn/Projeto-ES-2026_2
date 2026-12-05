@@ -14,6 +14,7 @@ import { buildApp } from '../../../app'
 import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createAgendaModule, createAppointmentPaymentState, createAppointmentSummaries } from '../../agenda'
+import { createNoticePublisher } from '../../avisos'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createCommissionLedger } from '../../comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
@@ -78,7 +79,9 @@ async function makeApp(clock: Clock = sundayNight, gateway: PaymentGateway | nul
         requireUser: identity.requireUser,
         catalog: createBookingCatalog(db),
         users,
+        notices: createNoticePublisher(db),
         commissions: createCommissionLedger(db),
+        settlement: createCancellationSettlement({ db, clock, gateway }),
         noShows: createNoShowSettlement({ db, clock, gateway }),
         debts: createDebtCheck(db),
       }),
@@ -86,7 +89,7 @@ async function makeApp(clock: Clock = sundayNight, gateway: PaymentGateway | nul
         db,
         clock,
         parsers: { stripe: createStripeEventParser(webhookSecret) },
-        appointments: createAppointmentPaymentState(db),
+        appointments: createAppointmentPaymentState(db, clock),
         summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
         requireUser: identity.requireUser,
         catalog: createBookingCatalog(db),
@@ -198,7 +201,7 @@ async function onlinePayment(appointmentId: string, barbershopId: string, status
 }
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE charge_disputes, client_blocks, payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE notices, charge_disputes, client_blocks, payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -249,6 +252,17 @@ describe('acerto do cancelamento (spec 004, R6, R7)', () => {
     await settlement.settle(lateInput)
     await settlement.settle(lateInput)
 
+    expect(await db.outstandingCharge.findMany({ select: { amountCents: true, reason: true, status: true } })).toEqual([
+      { amountCents: 5000, reason: 'late_cancellation', status: 'open' },
+    ])
+  })
+
+  it('pela rota de cancelamento (#62): no local, cancelado 30 min antes → cobrança em aberto de R$ 50', async () => {
+    const { ze, appointmentId } = await scenario()
+
+    const cancel = await call(await makeApp(fixedClock(at('09:30'))), ze, 'POST', `/appointments/${appointmentId}/cancel`)
+
+    expect(cancel.statusCode).toBe(200)
     expect(await db.outstandingCharge.findMany({ select: { amountCents: true, reason: true, status: true } })).toEqual([
       { amountCents: 5000, reason: 'late_cancellation', status: 'open' },
     ])
