@@ -1,5 +1,11 @@
 import { buildApp } from './app'
-import { createAgendaModule, createAppointmentPaymentState, createAppointmentSummaries } from './modules/agenda'
+import {
+  createAgendaModule,
+  createAppointmentPaymentState,
+  createAppointmentSummaries,
+  createAttendanceCounts,
+  createReviewRatings,
+} from './modules/agenda'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -99,6 +105,8 @@ const app = await buildApp({
       catalog: createCommissionCatalog(db),
       users,
       tips: createPaymentTips(db),
+      ratings: createReviewRatings(db),
+      attendance: createAttendanceCounts(db),
     }),
   ],
 })

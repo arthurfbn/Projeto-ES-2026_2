@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   appointmentResponseSchema,
   barbershopResponseSchema,
+  barberDashboardResponseSchema,
+  managerDashboardResponseSchema,
   commissionEntryListResponseSchema,
   commissionRuleResponseSchema,
   sentInvitationResponseSchema,
@@ -10,7 +12,7 @@ import {
 import { buildApp } from '../../../app'
 import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
-import { createAgendaModule } from '../../agenda'
+import { createAgendaModule, createAttendanceCounts, createReviewRatings } from '../../agenda'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -59,6 +61,8 @@ async function makeApp(clock: Clock = sundayNight) {
         catalog: createCommissionCatalog(db),
         users,
         tips: createPaymentTips(db),
+        ratings: createReviewRatings(db),
+        attendance: createAttendanceCounts(db),
       }),
     ],
   })
@@ -179,7 +183,7 @@ const ownEntries = async (token: string, membershipId: string, query = '') => {
 }
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE commission_entries, commission_activations, commission_rules, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE reviews, commission_entries, commission_activations, commission_rules, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -308,5 +312,128 @@ describe('lançamentos do mês (R21)', () => {
     expect(fromOtherShop.statusCode).toBe(403)
     const fromBarber = await call(app, bia, 'GET', `/barbershops/${shopId}/memberships/${memberships.leo}/commission-entries`)
     expect(fromBarber.statusCode).toBe(403)
+  })
+})
+
+describe('painel do barbeiro (R20)', () => {
+  const dashboard = async (token: string, query = '') =>
+    call(await makeApp(fixedClock(at('18:00'))), token, 'GET', `/me/dashboard${query}`)
+
+  it('CA14: 3 Cortes de R$ 50 a 40%, gorjeta de R$ 5 em um; média e serviço mais bem avaliado', async () => {
+    const { leo, ze, corte, memberships, book, activate } = await scenario()
+    await activate({ name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }, memberships.leo)
+    const first = await book(memberships.leo, corte, '09:00')
+    const second = await book(memberships.leo, corte, '10:00')
+    const third = await book(memberships.leo, corte, '11:00')
+    await attend(leo, first, '09:00', { method: 'cash' })
+    await attend(leo, second, '10:00', { method: 'pix', tipCents: 500 })
+    await attend(leo, third, '11:00', { method: 'card' })
+    const app = await makeApp(fixedClock(at('18:00')))
+    await call(app, ze, 'POST', `/appointments/${first}/review`, { rating: 5 })
+    await call(app, ze, 'POST', `/appointments/${second}/review`, { rating: 4 })
+
+    const response = await dashboard(leo)
+
+    expect(response.statusCode).toBe(200)
+    const body = barberDashboardResponseSchema.parse(response.json())
+    expect(body).toMatchObject({ from: '2026-11-01', to: '2026-11-30', barbershopId: null })
+    expect(body.totals).toEqual({
+      revenueCents: 15000,
+      commissionCents: 6000,
+      tipCents: 500,
+      completedCount: 3,
+      marginBp: 4000,
+      averageTicketCents: 5000,
+      averageRating: 4.5,
+      reviewCount: 2,
+    })
+    expect(body.topServices).toEqual([
+      { service: { id: corte, name: 'Corte' }, barbershop: { id: expect.any(String), name: 'Navalha' }, averageRating: 4.5, reviewCount: 2 },
+    ])
+  })
+
+  it('só os dados de quem pede: a Bia, sem atendimentos, vê zeros', async () => {
+    const { leo, bia, corte, memberships, book, activate } = await scenario()
+    await activate({ name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }, memberships.leo)
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+
+    const body = barberDashboardResponseSchema.parse((await dashboard(bia)).json())
+
+    expect(body.totals).toMatchObject({ revenueCents: 0, completedCount: 0, marginBp: null, averageTicketCents: null })
+  })
+
+  it('filtros: período fora dos atendimentos zera; barbearia onde não atende, 404; período invertido, 400', async () => {
+    const { leo, ana, shopId, corte, memberships, book } = await scenario()
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+    const capital = (await db.barbershop.findFirstOrThrow({ where: { name: 'Capital' } })).id
+
+    const ofShop = barberDashboardResponseSchema.parse((await dashboard(leo, `?barbershopId=${shopId}`)).json())
+    expect(ofShop).toMatchObject({ barbershopId: shopId, totals: { completedCount: 1 } })
+    const december = barberDashboardResponseSchema.parse((await dashboard(leo, '?from=2026-12-01&to=2026-12-31')).json())
+    expect(december.totals.completedCount).toBe(0)
+
+    expect((await dashboard(leo, `?barbershopId=${capital}`)).statusCode).toBe(404)
+    expect((await dashboard(ana, `?barbershopId=${shopId}`)).statusCode).toBe(404)
+    expect((await dashboard(leo, '?from=2026-11-30&to=2026-11-01')).statusCode).toBe(400)
+  })
+})
+
+describe('painel do gerente (R21)', () => {
+  const managerDashboard = async (token: string, query = '') =>
+    call(await makeApp(fixedClock(at('18:00'))), token, 'GET', `/me/manager-dashboard${query}`)
+
+  it('CA15: faturamento e comissão de cada barbeiro, resultado, margem, cancelamentos e não comparecimentos', async () => {
+    const { leo, bia, shopId, corte, barba, memberships, book, activate } = await scenario()
+    await activate({ name: 'Padrão 40%', kind: 'percentage', percentageBp: 4000 }, memberships.leo)
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+    await attend(leo, await book(memberships.leo, corte, '10:00'), '10:00', { method: 'cash' })
+    await attend(bia, await book(memberships.bia, barba, '10:00'), '10:00', { method: 'cash' })
+    const noShow = await book(memberships.bia, corte, '11:00')
+    await call(await makeApp(fixedClock(at('11:05'))), bia, 'POST', `/appointments/${noShow}/no-show`, {})
+    // Cancelamento pelo cliente é a #62 (semana 3); aqui o status basta para a contagem.
+    const cancelled = await book(memberships.leo, corte, '11:00')
+    await db.appointment.update({ where: { id: cancelled }, data: { status: 'cancelled' } })
+
+    const response = await managerDashboard(leo, `?barbershopId=${shopId}`)
+
+    expect(response.statusCode).toBe(200)
+    const body = managerDashboardResponseSchema.parse(response.json())
+    expect(body.totals).toEqual({
+      revenueCents: 13000,
+      commissionCents: 4000,
+      resultCents: 9000,
+      // 9000 / 13000 = 69,23%.
+      marginBp: 6923,
+      completedCount: 3,
+      cancelledCount: 1,
+      noShowCount: 1,
+    })
+    expect(body.barbers.map((barber) => [barber.name, barber.revenueCents, barber.commissionCents, barber.completedCount])).toEqual([
+      ['Léo', 10000, 4000, 2],
+      ['Bia', 3000, 0, 1],
+    ])
+    expect(body.barbershops).toEqual([{ id: shopId, name: 'Navalha' }])
+  })
+
+  it('geral soma as barbearias que ele gerencia; sem barbearia pedida, o geral', async () => {
+    const { leo, corte, memberships, book } = await scenario()
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+
+    const body = managerDashboardResponseSchema.parse((await managerDashboard(leo)).json())
+
+    expect(body).toMatchObject({ barbershopId: null, from: '2026-11-01', to: '2026-11-30', totals: { revenueCents: 5000 } })
+  })
+
+  it('CA15: quem não é gerente da barbearia recebe 403; o geral de outro gerente não traz esta barbearia', async () => {
+    const { bia, ana, shopId, leo, corte, memberships, book } = await scenario()
+    await attend(leo, await book(memberships.leo, corte, '09:00'), '09:00', { method: 'cash' })
+
+    expect((await managerDashboard(bia, `?barbershopId=${shopId}`)).statusCode).toBe(403)
+    expect((await managerDashboard(bia)).statusCode).toBe(403)
+    expect((await managerDashboard(ana, `?barbershopId=${shopId}`)).statusCode).toBe(403)
+
+    const anaGeneral = managerDashboardResponseSchema.parse((await managerDashboard(ana)).json())
+    expect(anaGeneral.totals.revenueCents).toBe(0)
+    expect(anaGeneral.barbershops.map((shop) => shop.name)).toEqual(['Capital'])
   })
 })
