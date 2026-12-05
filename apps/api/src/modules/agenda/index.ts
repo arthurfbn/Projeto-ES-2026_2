@@ -12,6 +12,7 @@ import type {
 } from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
+import { registerReviewRoutes } from './http/review-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
@@ -23,6 +24,12 @@ export { createAppointmentSummaries } from './adapters/appointment-summaries'
 
 /** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
 export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
+
+/** Nota das avaliações por atendimento, para o painel do barbeiro (R20). */
+export { createPrismaReviewRatings as createReviewRatings } from './adapters/prisma-review-ratings'
+
+/** Cancelamentos e não comparecimentos no período, para o painel do gerente (R21). */
+export { createPrismaAttendanceCounts as createAttendanceCounts } from './adapters/prisma-attendance-counts'
 
 export type AgendaModuleOptions = {
   db: Db
@@ -64,6 +71,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerAppointmentRoutes(app, ports, options.requireUser)
       registerScheduleRoutes(app, ports, options.requireUser)
       registerAttendanceRoutes(app, ports, options.requireUser)
+      registerReviewRoutes(app, ports, options.requireUser)
     },
   }
 }
