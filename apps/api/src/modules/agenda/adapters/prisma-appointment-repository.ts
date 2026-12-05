@@ -1,6 +1,7 @@
 import type { Db } from '../../../shared/db/prisma'
 import { fail, ok } from '../../../shared/result'
 import type { AppointmentReader, AppointmentRepository } from '../app/ports'
+import type { Period } from '../core/closure'
 import { ACTIVE_STATUSES, COUNTED_STATUSES } from '../core/booking'
 import type { BusyInterval } from '../core/slots'
 
@@ -43,22 +44,50 @@ const recordFields = {
   status: true,
 } as const
 
+const proposalFields = { proposedStartsAt: true, proposedEndsAt: true } as const
+
+/** Proposta de remarcação pendente (spec 004, R15), se houver. */
+const toProposal = (row: { proposedStartsAt: Date | null; proposedEndsAt: Date | null }): Period | null =>
+  row.proposedStartsAt && row.proposedEndsAt ? { startsAt: row.proposedStartsAt, endsAt: row.proposedEndsAt } : null
+
+const withProposal = <T extends { proposedStartsAt: Date | null; proposedEndsAt: Date | null }>({ proposedStartsAt, proposedEndsAt, ...row }: T) => ({
+  ...row,
+  proposal: toProposal({ proposedStartsAt, proposedEndsAt }),
+})
+
+/** Gravação que pode bater na constraint de sobreposição: vira SLOT_NOT_AVAILABLE. */
+async function guarded(write: () => Promise<boolean>) {
+  try {
+    return (await write()) ? ok(true as const) : fail('INVALID_STATUS' as const)
+  } catch (error) {
+    if (isOverlapViolation(error) || isWriteConflict(error)) return fail('SLOT_NOT_AVAILABLE' as const)
+    throw error
+  }
+}
+
 /** Agendamentos (R4, R5, R8–R12, R15): horários livres, criação e Agenda. */
 export function createPrismaAppointmentRepository(db: Db): AppointmentReader & AppointmentRepository {
   return {
-    async busyByBarber({ userIds, from, to }) {
+    async busyByBarber({ userIds, from, to, ignoreAppointmentId }) {
+      const touches = { lt: to }
       const rows = await db.appointment.findMany({
         where: {
           barberUserId: { in: userIds },
           status: { in: [...ACTIVE_STATUSES] },
-          startsAt: { lt: to },
-          endsAt: { gt: from },
+          ...(ignoreAppointmentId ? { id: { not: ignoreAppointmentId } } : {}),
+          // O horário atual ou o proposto (reservado enquanto a proposta está pendente, R15).
+          OR: [
+            { startsAt: touches, endsAt: { gt: from } },
+            { proposedStartsAt: touches, proposedEndsAt: { gt: from } },
+          ],
         },
-        select: { barberUserId: true, startsAt: true, endsAt: true },
+        select: { barberUserId: true, startsAt: true, endsAt: true, ...proposalFields },
       })
       const busy = new Map<string, BusyInterval[]>()
-      for (const { barberUserId, startsAt, endsAt } of rows) {
-        busy.set(barberUserId, [...(busy.get(barberUserId) ?? []), { startsAt, endsAt }])
+      for (const row of rows) {
+        const proposal = toProposal(row)
+        const intervals = [{ startsAt: row.startsAt, endsAt: row.endsAt }, ...(proposal ? [proposal] : [])]
+        busy.set(row.barberUserId, [...(busy.get(row.barberUserId) ?? []), ...intervals])
       }
       return busy
     },
@@ -73,20 +102,22 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
     },
 
     async listForUser({ userId, from }) {
-      return db.appointment.findMany({
+      const rows = await db.appointment.findMany({
         where: { startsAt: { gte: from }, OR: [{ clientUserId: userId }, { barberUserId: userId }] },
-        select: recordFields,
+        select: { ...recordFields, ...proposalFields },
         orderBy: { startsAt: 'asc' },
       })
+      return rows.map(withProposal)
     },
 
     async listPastForUser({ userId, before, limit }) {
-      return db.appointment.findMany({
+      const rows = await db.appointment.findMany({
         where: { startsAt: { lt: before }, OR: [{ clientUserId: userId }, { barberUserId: userId }] },
-        select: recordFields,
+        select: { ...recordFields, ...proposalFields },
         orderBy: { startsAt: 'desc' },
         take: limit,
       })
+      return rows.map(withProposal)
     },
 
     async createReview({ appointmentId, barbershopId, clientUserId, review }) {
@@ -110,11 +141,12 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
     },
 
     async listForBarbershop({ barbershopId, from, to }) {
-      return db.appointment.findMany({
+      const rows = await db.appointment.findMany({
         where: { barbershopId, startsAt: { gte: from, lt: to } },
-        select: recordFields,
+        select: { ...recordFields, ...proposalFields },
         orderBy: { startsAt: 'asc' },
       })
+      return rows.map(withProposal)
     },
 
     async recentBarbershopIds({ clientUserId, limit }) {
@@ -128,7 +160,39 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       return rows.map((row) => row.barbershopId)
     },
 
-    findById: (appointmentId) => db.appointment.findUnique({ where: { id: appointmentId }, select: recordFields }),
+    async findById(appointmentId) {
+      const row = await db.appointment.findUnique({
+        where: { id: appointmentId },
+        select: { ...recordFields, ...proposalFields, createdAt: true, rescheduledAt: true },
+      })
+      if (!row) return null
+      const { createdAt, rescheduledAt, ...record } = withProposal(row)
+      // R3, R16: a antecedência da política conta da última remarcação.
+      return { ...record, bookedAt: rescheduledAt ?? createdAt }
+    },
+
+    async listCancellableForBarber({ barberUserId, barbershopIds, from, to }) {
+      const rows = await db.appointment.findMany({
+        where: {
+          barberUserId,
+          barbershopId: { in: barbershopIds },
+          status: { in: ['pending', 'confirmed'] },
+          startsAt: { lt: to },
+          endsAt: { gt: from },
+        },
+        select: { id: true },
+        orderBy: { startsAt: 'asc' },
+      })
+      return rows.map((row) => row.id)
+    },
+
+    async cancel({ appointmentId, from, ...cancellation }) {
+      const { count } = await db.appointment.updateMany({
+        where: { id: appointmentId, status: from },
+        data: { status: 'cancelled', ...cancellation },
+      })
+      return count > 0
+    },
 
     async transition({ appointmentId, from, to }) {
       const { count } = await db.appointment.updateMany({ where: { id: appointmentId, status: from }, data: { status: to } })
@@ -161,11 +225,44 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       })
     },
 
-    async create(appointment) {
+    async clearExpiredProposals(now) {
+      await db.appointment.updateMany({
+        where: { proposedStartsAt: { not: null }, startsAt: { lte: now } },
+        data: { proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
+      })
+    },
+
+    reschedule: ({ appointmentId, from, startsAt, endsAt, rescheduledAt }) =>
+      guarded(async () => {
+        const { count } = await db.appointment.updateMany({
+          where: { id: appointmentId, status: from.status, startsAt: from.startsAt },
+          data: { startsAt, endsAt, rescheduledAt, proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
+        })
+        return count > 0
+      }),
+
+    propose: ({ appointmentId, from, startsAt, endsAt, proposedAt }) =>
+      guarded(async () => {
+        const { count } = await db.appointment.updateMany({
+          where: { id: appointmentId, status: from.status, startsAt: from.startsAt },
+          data: { proposedStartsAt: startsAt, proposedEndsAt: endsAt, proposedAt },
+        })
+        return count > 0
+      }),
+
+    async clearProposal(appointmentId) {
+      const { count } = await db.appointment.updateMany({
+        where: { id: appointmentId, proposedStartsAt: { not: null } },
+        data: { proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
+      })
+      return count > 0
+    },
+
+    async create({ bookedAt, ...appointment }) {
       for (let attempt = 1; ; attempt++) {
         try {
-          const { id } = await db.appointment.create({ data: appointment, select: { id: true } })
-          return ok({ ...appointment, id })
+          const { id } = await db.appointment.create({ data: { ...appointment, createdAt: bookedAt }, select: { id: true } })
+          return ok({ ...appointment, id, proposal: null })
         } catch (error) {
           if (isOverlapViolation(error)) return fail('SLOT_NOT_AVAILABLE')
           // Deadlock só acontece com outra gravação concorrente no mesmo horário: na última tentativa, o horário é do outro.

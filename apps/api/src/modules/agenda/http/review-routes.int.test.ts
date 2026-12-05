@@ -9,6 +9,7 @@ import { buildApp } from '../../../app'
 import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
+import { createNoticePublisher } from '../../avisos'
 import { createCommissionLedger } from '../../comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createAgendaModule } from '../index'
@@ -42,6 +43,7 @@ async function makeApp(clock: Clock = sundayNight) {
         requireUser: identity.requireUser,
         catalog: createBookingCatalog(db),
         users,
+        notices: createNoticePublisher(db),
         commissions: createCommissionLedger(db),
       }),
     ],

@@ -171,6 +171,7 @@ describe('volta do pagamento (R17: o webhook confirma)', () => {
     paymentMethod: 'online',
     status,
     role: 'client',
+    proposal: null,
     review: null,
   })
 

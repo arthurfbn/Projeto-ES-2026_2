@@ -1,11 +1,18 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { CompleteAppointmentRequest, ReviewRequest } from '@shavey/contracts'
+import type { CompleteAppointmentRequest, CreateClosureRequest, ReviewRequest } from '@shavey/contracts'
 import {
+  answerProposal,
+  cancelAppointment,
   changeAttendance,
+  changeSchedule,
+  createClosure,
   fetchBarbershopSchedule,
+  fetchCancellationPreview,
+  fetchClosures,
   fetchMyAppointments,
   fetchRecentBarbershops,
+  removeClosure,
   reviewAppointment,
 } from './api'
 
@@ -53,3 +60,76 @@ export function useAttendance(appointmentId: MaybeRefOrGetter<string>) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
   })
 }
+
+/** Spec 004, R4: prévia do cancelamento, só quando a pessoa abre a confirmação. */
+export function useCancellationPreview(appointmentId: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery({
+    queryKey: computed(() => ['cancellation-preview', toValue(appointmentId)] as const),
+    queryFn: ({ signal }) => fetchCancellationPreview(toValue(appointmentId), signal),
+    enabled: computed(() => toValue(enabled)),
+    staleTime: 0,
+  })
+}
+
+/** Spec 004, R1: cancelar atualiza a Agenda, a agenda da barbearia e os horários livres. */
+export function useCancelAppointment(appointmentId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => cancelAppointment(toValue(appointmentId)),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
+  })
+}
+
+export const closuresQueryKey = ['schedule-closures'] as const
+
+/** Spec 004, R13: só busca para quem tem vínculo de barbeiro. */
+export function useClosures(enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery({
+    queryKey: closuresQueryKey,
+    queryFn: ({ signal }) => fetchClosures(signal),
+    enabled: computed(() => toValue(enabled)),
+  })
+}
+
+/** Fechar ou reabrir muda a Agenda, a agenda da barbearia e os horários livres. */
+function useClosureMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: closuresQueryKey }),
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
+  })
+}
+
+export const useCreateClosure = () => useClosureMutation((input: CreateClosureRequest) => createClosure(input))
+export const useRemoveClosure = () => useClosureMutation((closureId: string) => removeClosure(closureId))
+
+/** Remarcar, propor, aceitar ou recusar mudam a Agenda, a agenda da barbearia e os horários livres. */
+function useScheduleChange<T>(mutationFn: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
+  })
+}
+
+export const useChangeSchedule = (appointmentId: MaybeRefOrGetter<string>, mode: 'reschedule' | 'reschedule-proposal') =>
+  useScheduleChange((startsAt: string) => changeSchedule(toValue(appointmentId), mode, startsAt))
+
+export const useAnswerProposal = (appointmentId: MaybeRefOrGetter<string>) =>
+  useScheduleChange((accept: boolean) => answerProposal(toValue(appointmentId), accept))

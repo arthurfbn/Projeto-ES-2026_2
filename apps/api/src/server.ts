@@ -6,6 +6,7 @@ import {
   createAttendanceCounts,
   createReviewRatings,
 } from './modules/agenda'
+import { createNoticePublisher, createNoticesModule } from './modules/avisos'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -14,6 +15,7 @@ import {
 } from './modules/barbearias'
 import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
 import {
+  createCancellationSettlement,
   createDebtCheck,
   createNoShowSettlement,
   createOnlineCheckout,
@@ -82,16 +84,19 @@ const app = await buildApp({
       requireUser: identity.requireUser,
       catalog: createBookingCatalog(db),
       users,
+      notices: createNoticePublisher(db),
       checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
       commissions: createCommissionLedger(db),
+      settlement: createCancellationSettlement({ db, clock: systemClock, gateway: paymentGateway }),
       noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+      errors: errorReporter,
       debts: createDebtCheck(db),
     }),
     createPaymentsModule({
       db,
       clock: systemClock,
       parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
-      appointments: createAppointmentPaymentState(db),
+      appointments: createAppointmentPaymentState(db, systemClock),
       summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
       requireUser: identity.requireUser,
       catalog: createBookingCatalog(db),
@@ -108,6 +113,7 @@ const app = await buildApp({
       ratings: createReviewRatings(db),
       attendance: createAttendanceCounts(db),
     }),
+    createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
 })
 
