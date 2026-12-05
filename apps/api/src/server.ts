@@ -14,6 +14,7 @@ import {
 } from './modules/barbearias'
 import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
 import {
+  createDebtCheck,
   createNoShowSettlement,
   createOnlineCheckout,
   createPaymentsModule,
@@ -84,6 +85,7 @@ const app = await buildApp({
       checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
       commissions: createCommissionLedger(db),
       noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+      debts: createDebtCheck(db),
     }),
     createPaymentsModule({
       db,
@@ -92,6 +94,9 @@ const app = await buildApp({
       appointments: createAppointmentPaymentState(db),
       summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
       requireUser: identity.requireUser,
+      catalog: createBookingCatalog(db),
+      users,
+      gateway: paymentGateway,
     }),
     createCommissionsModule({
       db,

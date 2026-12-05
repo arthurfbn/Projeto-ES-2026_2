@@ -1,7 +1,10 @@
+import { createHmac } from 'node:crypto'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   appointmentResponseSchema,
+  barbershopChargesResponseSchema,
   barbershopResponseSchema,
+  chargeCheckoutResponseSchema,
   outstandingChargesResponseSchema,
   serviceResponseSchema,
 } from '@shavey/contracts'
@@ -13,7 +16,15 @@ import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCa
 import { createCommissionLedger } from '../../comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import type { PaymentGateway } from '../app/ports'
-import { createCancellationSettlement, createNoShowSettlement, createPaymentsModule } from '../index'
+import {
+  createCancellationSettlement,
+  createDebtCheck,
+  createNoShowSettlement,
+  createPaymentsModule,
+  createStripeEventParser,
+} from '../index'
+
+const webhookSecret = 'whsec_test_shavey'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL é obrigatória nos testes de integração')
@@ -26,10 +37,12 @@ const sundayNight = fixedClock('2026-11-29T20:00:00-03:00')
 function fakeGateway(options: { failRefund?: boolean } = {}) {
   const refunds: Array<{ providerPaymentId: string; amountCents: number; idempotencyKey: string }> = []
   const expired: string[] = []
+  const checkouts: Array<{ paymentId: string; amountCents: number; tipCents: number; successUrl: string }> = []
   const gateway: PaymentGateway = {
     provider: 'stripe',
-    async createCheckout() {
-      return { providerSessionId: 'cs_test_1', checkoutUrl: 'https://checkout.stripe.test/pay' }
+    async createCheckout(request) {
+      checkouts.push(request)
+      return { providerSessionId: 'cs_test_1', checkoutUrl: `https://checkout.stripe.test/pay/${request.paymentId}` }
     },
     async refund(input) {
       if (options.failRefund) throw new Error('Stripe recusou o reembolso')
@@ -39,7 +52,7 @@ function fakeGateway(options: { failRefund?: boolean } = {}) {
       expired.push(providerSessionId)
     },
   }
-  return { gateway, refunds, expired }
+  return { gateway, refunds, expired, checkouts }
 }
 
 async function makeApp(clock: Clock = sundayNight, gateway: PaymentGateway | null = null) {
@@ -65,20 +78,51 @@ async function makeApp(clock: Clock = sundayNight, gateway: PaymentGateway | nul
         users,
         commissions: createCommissionLedger(db),
         noShows: createNoShowSettlement({ db, clock, gateway }),
+        debts: createDebtCheck(db),
       }),
       createPaymentsModule({
         db,
         clock,
-        parsers: { stripe: null },
+        parsers: { stripe: createStripeEventParser(webhookSecret) },
         appointments: createAppointmentPaymentState(db),
         summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
         requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        gateway,
       }),
     ],
   })
 }
 
 type App = Awaited<ReturnType<typeof makeApp>>
+
+function stripeWebhook(app: App, event: object) {
+  const payload = JSON.stringify(event)
+  const timestamp = Math.floor(Date.now() / 1000)
+  const signature = createHmac('sha256', webhookSecret).update(`${timestamp}.${payload}`).digest('hex')
+  return app.inject({
+    method: 'POST',
+    url: '/webhooks/payments/stripe',
+    payload,
+    headers: { 'content-type': 'application/json', 'stripe-signature': `t=${timestamp},v1=${signature}` },
+  })
+}
+
+const paidSession = (id: string, paymentId: string) => ({
+  id,
+  object: 'event',
+  type: 'checkout.session.completed',
+  data: {
+    object: {
+      id: 'cs_test_1',
+      object: 'checkout.session',
+      metadata: { paymentId },
+      payment_status: 'paid',
+      payment_intent: 'pi_test_charge',
+    },
+  },
+})
 
 function call(app: App, token: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) {
   return app.inject({ method, url, payload: payload as object, cookies: { [SESSION_COOKIE]: token } })
@@ -152,7 +196,7 @@ async function onlinePayment(appointmentId: string, barbershopId: string, status
 }
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -270,5 +314,93 @@ describe('cobranças em aberto do cliente (spec 004, R7)', () => {
     const others = outstandingChargesResponseSchema.parse((await call(app, ana, 'GET', '/me/outstanding-charges')).json())
     expect(others).toEqual({ charges: [], totalCents: 0 })
     expect((await app.inject({ method: 'GET', url: '/me/outstanding-charges' })).statusCode).toBe(401)
+  })
+})
+
+describe('restrição por inadimplência e quitação (spec 004, R8, R9)', () => {
+  /** Zé não comparece às 10:00; às 10:10 tenta agendar às 11:00 de novo. */
+  async function owing() {
+    const ctx = await scenario()
+    const tenTen = await makeApp(fixedClock(at('10:10')))
+    await call(tenTen, ctx.leo, 'POST', `/appointments/${ctx.appointmentId}/no-show`, {})
+    const service = await db.service.findFirstOrThrow()
+    const membership = await db.barberMembership.findFirstOrThrow()
+    const bookAt = (app: App, time: string) =>
+      call(app, ctx.ze, 'POST', `/barbershops/${ctx.shopId}/appointments`, {
+        serviceId: service.id,
+        membershipId: membership.id,
+        startsAt: at(time),
+        paymentMethod: 'on_site',
+      })
+    const chargeId = (await db.outstandingCharge.findFirstOrThrow()).id
+    return { ...ctx, tenTen, bookAt, chargeId }
+  }
+
+  it('CA6: com cobrança em aberto, não agenda (erro com o valor e onde quitar); quitada no local, agenda na hora', async () => {
+    const { leo, shopId, tenTen, bookAt, chargeId } = await owing()
+
+    const blocked = await bookAt(tenTen, '11:00')
+    expect(blocked.statusCode).toBe(403)
+    expect(blocked.json()).toMatchObject({ error: 'CLIENT_HAS_OPEN_CHARGES', openChargesCents: 5000 })
+    expect(blocked.json().message).toMatch(/R\$\s50,00.*Início/)
+
+    const settled = await call(tenTen, leo, 'POST', `/barbershops/${shopId}/outstanding-charges/${chargeId}/settle`, { method: 'pix' })
+    expect(settled.statusCode).toBe(200)
+    expect(await db.payment.findFirstOrThrow({ where: { outstandingChargeId: chargeId } })).toMatchObject({
+      provider: 'manual',
+      onSiteMethod: 'pix',
+      amountCents: 5000,
+      status: 'paid',
+    })
+
+    expect((await bookAt(tenTen, '11:00')).statusCode).toBe(201)
+  })
+
+  it('quitar de novo dá erro; cliente ou gerente de outra barbearia não quitam no local (404)', async () => {
+    const { leo, ze, ana, shopId, tenTen, chargeId } = await owing()
+    const settle = (token: string) =>
+      call(tenTen, token, 'POST', `/barbershops/${shopId}/outstanding-charges/${chargeId}/settle`, { method: 'cash' })
+
+    expect((await settle(ze)).statusCode).toBe(404)
+    expect((await settle(ana)).statusCode).toBe(404)
+    expect((await settle(leo)).statusCode).toBe(200)
+    expect((await settle(leo)).statusCode).toBe(409)
+  })
+
+  it('a barbearia lista as cobranças em aberto (gerente vê; outro usuário não vê nenhuma)', async () => {
+    const { leo, ana, shopId, tenTen } = await owing()
+
+    const asManager = barbershopChargesResponseSchema.parse(
+      (await call(tenTen, leo, 'GET', `/barbershops/${shopId}/outstanding-charges`)).json(),
+    )
+    expect(asManager.charges).toEqual([expect.objectContaining({ amountCents: 5000, clientName: 'Zé', reason: 'no_show' })])
+
+    const asOther = barbershopChargesResponseSchema.parse(
+      (await call(tenTen, ana, 'GET', `/barbershops/${shopId}/outstanding-charges`)).json(),
+    )
+    expect(asOther.charges).toEqual([])
+  })
+
+  it('quitação online: Checkout da cobrança, o webhook quita (repetido não muda nada) e o cliente volta a agendar', async () => {
+    const { ze, ana, tenTen, bookAt, chargeId } = await owing()
+    const { gateway, checkouts } = fakeGateway()
+    const app = await makeApp(fixedClock(at('10:10')), gateway)
+
+    expect((await call(app, ana, 'POST', `/outstanding-charges/${chargeId}/checkout`)).statusCode).toBe(404)
+    const response = await call(app, ze, 'POST', `/outstanding-charges/${chargeId}/checkout`)
+    expect(response.statusCode).toBe(200)
+    const { checkoutUrl } = chargeCheckoutResponseSchema.parse(response.json())
+    const paymentId = checkouts[0]?.paymentId ?? ''
+    expect(checkoutUrl).toContain(paymentId)
+    expect(checkouts[0]).toMatchObject({ amountCents: 5000, tipCents: 0 })
+
+    expect((await stripeWebhook(app, paidSession('evt_charge_1', paymentId))).statusCode).toBe(200)
+    expect((await stripeWebhook(app, paidSession('evt_charge_1', paymentId))).statusCode).toBe(200)
+
+    expect(await db.outstandingCharge.findUniqueOrThrow({ where: { id: chargeId } })).toMatchObject({ status: 'settled' })
+    expect(await db.payment.findUniqueOrThrow({ where: { id: paymentId } })).toMatchObject({ status: 'paid' })
+    // O agendamento da cobrança continua como estava (não compareceu).
+    expect((await db.appointment.findFirstOrThrow({ where: { outstandingCharge: { id: chargeId } } })).status).toBe('no_show')
+    expect((await bookAt(tenTen, '11:00')).statusCode).toBe(201)
   })
 })

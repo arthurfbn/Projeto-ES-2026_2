@@ -1,27 +1,17 @@
-import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify'
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import { z } from 'zod'
 import {
   appointmentErrorMessages,
+  openChargesMessage,
   createAppointmentRequestSchema,
   type AppointmentResponse,
 } from '@shavey/contracts'
 import { parseBodyOrReply } from '../../../shared/http/validation'
+import { webBaseUrl } from '../../../shared/http/web-base-url'
 import { bookAppointment } from '../app/booking'
 import type { AgendaPorts } from '../app/ports'
 
 const paramsSchema = z.object({ barbershopId: z.uuid() })
-
-/**
- * Endereço da web de onde o cliente agendou, para o pagamento voltar para lá (develop, produção ou
- * preview). O `Origin` já passou pela checagem de origem (ADR-0006); sem ele, o host acessado.
- */
-function webBaseUrl(request: FastifyRequest): string {
-  const origin = request.headers.origin
-  if (origin) return origin
-  const host = request.headers['x-forwarded-host'] ?? request.headers.host
-  const proto = request.headers['x-forwarded-proto'] ?? request.protocol
-  return `${String(proto).split(',')[0]}://${String(host).split(',')[0]}`
-}
 
 /** R9–R11, R16: o cliente que entrou agenda um horário livre (ADR-0022), pagando no local ou online. */
 export function registerAppointmentRoutes(
@@ -49,6 +39,11 @@ export function registerAppointmentRoutes(
       if (result.error === 'SERVICE_NOT_FOUND') return reply.code(404).send(notFound)
       if (result.error === 'INVALID_TIP') return reply.code(400).send({ error: result.error, message, fields: { tipCents: message } })
       if (result.error === 'PAYMENT_UNAVAILABLE') return reply.code(503).send({ error: result.error, message })
+      if (result.error === 'CLIENT_HAS_OPEN_CHARGES') {
+        // Spec 004, R8: o erro diz quanto ele deve e onde quitar.
+        const owed = await ports.debts.openChargesCentsOf(request.user.id)
+        return reply.code(403).send({ error: result.error, message: openChargesMessage(owed), openChargesCents: owed })
+      }
       return reply.code(409).send({ error: result.error, message })
     }
 

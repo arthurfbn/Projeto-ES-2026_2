@@ -74,6 +74,9 @@ async function makeApp(options: { gateway?: PaymentGateway | null; parser?: bool
         appointments: createAppointmentPaymentState(db),
         summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
         requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        gateway: options.gateway ?? null,
       }),
     ],
   })

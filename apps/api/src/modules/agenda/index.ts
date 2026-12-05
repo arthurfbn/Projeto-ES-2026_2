@@ -7,6 +7,7 @@ import type {
   BarberNames,
   BookingCatalog,
   CommissionLedger,
+  DebtCheck,
   NoShowSettlement,
   OnlineCheckout,
 } from './app/ports'
@@ -17,7 +18,14 @@ import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
 /** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
-export type { BookingCatalog, CommissionLedger, NoShowSettlement, OnlineCheckout, ServiceOffer } from './app/ports'
+export type {
+  BookingCatalog,
+  CommissionLedger,
+  DebtCheck,
+  NoShowSettlement,
+  OnlineCheckout,
+  ServiceOffer,
+} from './app/ports'
 
 /** Data, serviço e barbearia de cada agendamento, para as cobranças em aberto (spec 004, R7). */
 export { createAppointmentSummaries } from './adapters/appointment-summaries'
@@ -46,7 +54,12 @@ export type AgendaModuleOptions = {
   commissions: CommissionLedger
   /** Do módulo pagamentos: cobrança em aberto do não comparecimento (spec 004, R7). */
   noShows?: NoShowSettlement
+  /** Do módulo pagamentos: cobrança em aberto barra o agendamento (spec 004, R8). */
+  debts?: DebtCheck
 }
+
+/** Sem o módulo pagamentos, ninguém tem cobrança em aberto. */
+const noDebts: DebtCheck = { openChargesCentsOf: async () => 0 }
 
 /** Sem o módulo pagamentos, marcar não compareceu só muda o agendamento. */
 const noNoShowSettlement: NoShowSettlement = { settle: async () => {} }
@@ -62,6 +75,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     checkout: options.checkout ?? paymentUnavailable,
     commissions: options.commissions,
     noShows: options.noShows ?? noNoShowSettlement,
+    debts: options.debts ?? noDebts,
     clock: options.clock,
   }
 

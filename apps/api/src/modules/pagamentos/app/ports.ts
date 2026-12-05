@@ -44,10 +44,17 @@ export interface PaymentRepository {
     provider: PaymentProvider
     amountCents: number
     tipCents: number
+    /** Spec 004, R9: o pagamento quita esta cobrança em aberto (e não o agendamento). */
+    outstandingChargeId?: string
   }): Promise<{ id: string }>
   attachSession(input: { paymentId: string; providerSessionId: string }): Promise<void>
   markFailed(paymentId: string): Promise<void>
-  findById(paymentId: string): Promise<{ id: string; appointmentId: string; status: PaymentStatus } | null>
+  findById(paymentId: string): Promise<{
+    id: string
+    appointmentId: string
+    status: PaymentStatus
+    outstandingChargeId: string | null
+  } | null>
   /** Só a partir de pendente (evento repetido não muda nada). */
   markPaid(input: { paymentId: string; providerPaymentId: string | null; paidAt: Date }): Promise<void>
   markExpired(paymentId: string): Promise<void>
@@ -83,8 +90,10 @@ export type OutstandingChargeRecord = {
   id: string
   barbershopId: string
   appointmentId: string
+  clientUserId: string
   amountCents: number
   reason: OutstandingChargeReason
+  status: 'open' | 'settled'
   createdAt: Date
 }
 
@@ -98,19 +107,47 @@ export interface OutstandingChargeRepository {
     reason: OutstandingChargeReason
   }): Promise<void>
   listOpenForClient(clientUserId: string): Promise<OutstandingChargeRecord[]>
+  /** R8: soma das cobranças abertas do cliente (0 = nada). */
+  openTotalForClient(clientUserId: string): Promise<number>
+  findById(chargeId: string): Promise<OutstandingChargeRecord | null>
+  listOpenForBarbershop(barbershopId: string): Promise<OutstandingChargeRecord[]>
+  /** R9, online: aberta → quitada (o webhook repetido não muda nada). */
+  settle(input: { chargeId: string; settledAt: Date }): Promise<boolean>
+  /**
+   * R9, no local: aberta → quitada e o pagamento manual registrado, numa transação. Devolve false sem
+   * gravar nada se a cobrança já tiver sido quitada no meio do caminho.
+   */
+  settleOnSite(input: {
+    charge: OutstandingChargeRecord
+    method: 'cash' | 'card' | 'pix'
+    recordedByUserId: string
+    settledAt: Date
+  }): Promise<boolean>
 }
 
 /**
  * Do módulo agenda: o que a tela mostra de cada agendamento da cobrança (data, serviço, barbearia).
  * Este módulo não lê as tabelas da agenda nem da barbearia (ADR-0003).
  */
+export type AppointmentSummary = { startsAt: Date; serviceName: string; barbershopName: string; barberUserId: string }
+
 export interface AppointmentSummaries {
-  summaries(appointmentIds: readonly string[]): Promise<
-    Map<string, { startsAt: Date; serviceName: string; barbershopName: string }>
-  >
+  summaries(appointmentIds: readonly string[]): Promise<Map<string, AppointmentSummary>>
+}
+
+/** Do módulo barbearias: o usuário é gerente da barbearia (quitação no local, R9). */
+export interface ChargeCatalog {
+  isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
+}
+
+/** Do módulo identidade: nome dos clientes, na lista de cobranças da barbearia. */
+export interface UserNames {
+  findNamesByIds(ids: readonly string[]): Promise<Map<string, string>>
 }
 
 export type PaymentPorts = {
   payments: PaymentRepository
+  /** Spec 004, R9: o webhook quita a cobrança paga online. */
+  charges: OutstandingChargeRepository
   clock: Clock
 }
