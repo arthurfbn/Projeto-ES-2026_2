@@ -8,8 +8,9 @@ import { groupByDay } from '../labels'
 import { useMyAppointments } from '../queries'
 
 /**
- * Agenda (spec 003, R12; ADR-0022): de hoje em diante, os horários que a pessoa marcou como
- * cliente e os que atende como barbeiro. `?como=cliente` é "Meus agendamentos".
+ * Agenda (spec 003, R12; ADR-0022): os horários que a pessoa marcou como cliente e os que atende
+ * como barbeiro. `?como=cliente` é "Meus agendamentos". Próximos (de hoje em diante) ou
+ * Anteriores (`?quando=anteriores`, do mais recente ao mais antigo), onde o cliente avalia (R19).
  */
 type View = 'tudo' | 'cliente' | 'atendendo'
 const views: { value: View; label: string }[] = [
@@ -25,14 +26,26 @@ const view = computed<View>(() => {
   return como === 'cliente' || como === 'atendendo' ? como : 'tudo'
 })
 
-const { data, isPending, isError, refetch } = useMyAppointments(() => view.value === 'cliente')
+const past = computed(() => route.query.quando === 'anteriores')
+const { data, isPending, isError, refetch } = useMyAppointments(
+  () => view.value === 'cliente',
+  () => past.value,
+)
 const visible = computed(() =>
   (data.value ?? []).filter((appointment) => view.value !== 'atendendo' || appointment.role === 'barber'),
 )
 const days = computed(() => groupByDay(visible.value, (appointment) => formatWeekdayDay(appointment.startsAt)))
 
-function choose(next: View) {
-  void router.replace({ name: 'schedule', query: next === 'tudo' ? {} : { como: next } })
+function show(next: { view?: View; past?: boolean }) {
+  const nextView = next.view ?? view.value
+  const nextPast = next.past ?? past.value
+  void router.replace({
+    name: 'schedule',
+    query: {
+      ...(nextView === 'tudo' ? {} : { como: nextView }),
+      ...(nextPast ? { quando: 'anteriores' } : {}),
+    },
+  })
 }
 </script>
 
@@ -55,7 +68,27 @@ function choose(next: View) {
           :aria-pressed="view === option.value"
           class="h-10 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           :class="view === option.value ? 'border-accent bg-accent text-accent-foreground' : 'bg-card'"
-          @click="choose(option.value)"
+          @click="show({ view: option.value })"
+        >
+          {{ option.label }}
+        </button>
+      </li>
+    </ul>
+
+    <ul
+      class="flex gap-2"
+      aria-label="Período"
+    >
+      <li
+        v-for="option in [{ past: false, label: 'Próximos' }, { past: true, label: 'Anteriores' }]"
+        :key="option.label"
+      >
+        <button
+          type="button"
+          :aria-pressed="past === option.past"
+          class="h-10 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          :class="past === option.past ? 'border-accent bg-accent text-accent-foreground' : 'bg-card'"
+          @click="show({ past: option.past })"
         >
           {{ option.label }}
         </button>
@@ -85,7 +118,12 @@ function choose(next: View) {
         v-else-if="!days.length"
         class="flex flex-col gap-3 rounded-xl border bg-card p-5"
       >
-        <p>Agenda zerada, cabeça leve.</p>
+        <p v-if="past">
+          Nenhum agendamento anterior.
+        </p>
+        <p v-else>
+          Agenda zerada, cabeça leve.
+        </p>
         <RouterLink
           :to="{ name: 'home' }"
           class="font-semibold underline underline-offset-4"
@@ -112,6 +150,7 @@ function choose(next: View) {
             :appointment="appointment"
             :role="appointment.role"
             :actionable="appointment.role === 'barber'"
+            :review="appointment.review"
           />
         </section>
       </div>

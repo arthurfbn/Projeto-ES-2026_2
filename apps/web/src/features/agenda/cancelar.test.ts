@@ -32,6 +32,7 @@ const mine = (role: 'client' | 'barber'): MyAppointment => ({
   durationMinutes: 30,
   paymentMethod: 'on_site',
   status: 'confirmed',
+  review: null,
 })
 
 function api(role: 'client' | 'barber', cancellation: Cancellation, calls: string[] = []) {

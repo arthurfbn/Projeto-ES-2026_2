@@ -40,6 +40,10 @@ watch([barberChoice, date], () => {
 const prices = computed(() => props.service.barbers.map((barber) => barber.priceCents))
 const fromPrice = computed(() => Math.min(...prices.value))
 const pricesDiffer = computed(() => new Set(prices.value).size > 1)
+const owesCharges = computed(() => {
+  const error = booking.error.value
+  return error instanceof ApiError && error.error?.error === 'CLIENT_HAS_OPEN_CHARGES'
+})
 const bookingError = computed(() => {
   const error = booking.error.value
   if (!error) return null
@@ -224,6 +228,12 @@ const dayLabel = (iso: string) => days.find((day) => day.date === date.value)?.l
         role="alert"
       >
         {{ bookingError }}
+        <!-- Spec 004, R8: com cobrança em aberto, o caminho é quitar no Início. -->
+        <RouterLink
+          v-if="owesCharges"
+          :to="{ name: 'home' }"
+          class="font-semibold underline underline-offset-4"
+        >Ir ao Início</RouterLink>
       </p>
 
       <div

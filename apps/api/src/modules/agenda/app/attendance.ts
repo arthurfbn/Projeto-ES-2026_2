@@ -38,7 +38,7 @@ export async function startAppointment(
   return moveTo(ports, appointment, plan.value)
 }
 
-/** R13: o cliente não veio (a partir do horário marcado). */
+/** R13: o cliente não veio (a partir do horário marcado). Spec 004, R7: sem pagamento, nasce a cobrança. */
 export async function markNoShow(
   ports: AgendaPorts,
   actor: Actor,
@@ -47,7 +47,16 @@ export async function markNoShow(
   if (!appointment) return fail('APPOINTMENT_NOT_FOUND')
   const plan = planNoShow({ ...appointment, now: ports.clock.now() })
   if (!plan.ok) return plan
-  return moveTo(ports, appointment, plan.value)
+  const moved = await moveTo(ports, appointment, plan.value)
+  if (!moved.ok) return moved
+
+  await ports.noShows.settle({
+    appointmentId: appointment.id,
+    barbershopId: appointment.barbershopId,
+    clientUserId: appointment.clientUserId,
+    priceCents: appointment.priceCents,
+  })
+  return moved
 }
 
 /**
