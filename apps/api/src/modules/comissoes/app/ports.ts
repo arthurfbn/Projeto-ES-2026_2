@@ -2,6 +2,7 @@ import type { Clock } from '../../../shared/clock'
 import type { Activation } from '../core/activation'
 import type { NewCatalogRule, RuleTerms } from '../core/catalog-rule'
 import type { CommissionPlan, MonthToDate } from '../core/commission-entry'
+import type { DashboardEntry } from '../core/dashboard'
 
 /**
  * O que o módulo comissões precisa saber da barbearia (gerência, vínculos e serviços). Implementada
@@ -18,6 +19,28 @@ export interface CommissionCatalog {
   membershipOwner(membershipId: string): Promise<{ barbershopId: string; userId: string } | null>
   /** Nomes dos serviços desta barbearia; id de outra barbearia fica de fora. */
   serviceNames(input: { barbershopId: string; serviceIds: readonly string[] }): Promise<Map<string, string>>
+  /** R20: os vínculos de barbeiro do usuário, em todas as barbearias, com o nome delas. */
+  membershipsOfUser(userId: string): Promise<Array<{ id: string; barbershopId: string; barbershopName: string }>>
+  /** R21: as barbearias que o usuário gerencia. */
+  managedBarbershops(userId: string): Promise<Array<{ id: string; name: string }>>
+  /** R21: os vínculos de barbeiro das barbearias pedidas (a equipe). */
+  membershipsOfBarbershops(
+    barbershopIds: readonly string[],
+  ): Promise<Array<{ id: string; userId: string; barbershopId: string }>>
+}
+
+/** Do módulo agenda: cancelamentos e não comparecimentos no período (R21), por data do agendamento. */
+export interface AttendanceCounts {
+  countsFor(input: {
+    barbershopIds: readonly string[]
+    fromDay: string
+    toDay: string
+  }): Promise<{ cancelledCount: number; noShowCount: number }>
+}
+
+/** Do módulo agenda: nota (1–5) da avaliação de cada atendimento avaliado (R19, R20). */
+export interface ReviewRatings {
+  ratingsFor(appointmentIds: readonly string[]): Promise<Map<string, number>>
 }
 
 /** Do módulo identidade: nome de cada barbeiro (resposta da ativação em lote). */
@@ -89,6 +112,10 @@ export interface CommissionRepository {
   recordEntry(input: CompletedAppointment & { plan: (monthToDate: MonthToDate) => CommissionPlan }): Promise<void>
   /** Lançamentos de um vínculo com o dia do atendimento em [fromDay, toDay), do mais recente ao mais antigo. */
   listEntries(input: { membershipId: string; fromDay: string; toDay: string }): Promise<EntryRecord[]>
+  /** R20: lançamentos dos vínculos pedidos com o dia do atendimento em [fromDay, toDay). */
+  dashboardEntries(input: { membershipIds: readonly string[]; fromDay: string; toDay: string }): Promise<DashboardEntry[]>
+  /** R21: lançamentos das barbearias pedidas com o dia do atendimento em [fromDay, toDay). */
+  barbershopEntries(input: { barbershopIds: readonly string[]; fromDay: string; toDay: string }): Promise<DashboardEntry[]>
 }
 
 export type CommissionPorts = {
@@ -96,5 +123,7 @@ export type CommissionPorts = {
   users: BarberNames
   commissions: CommissionRepository
   tips: PaymentTips
+  ratings: ReviewRatings
+  attendance: AttendanceCounts
   clock: Clock
 }

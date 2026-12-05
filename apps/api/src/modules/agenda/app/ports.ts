@@ -1,7 +1,9 @@
 import type { Clock } from '../../../shared/clock'
 import type { Result } from '../../../shared/result'
 import type { OnSitePayment } from '../core/attendance'
+import type { ClientBlocks } from '../core/blocks'
 import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
+import type { NewReview } from '../core/review'
 import type { AvailabilityWindow, BusyInterval } from '../core/slots'
 
 /** Barbeiro que realiza o serviço na barbearia, com preço e duração que valem para ele. */
@@ -56,6 +58,17 @@ export interface AppointmentRepository {
   create(appointment: NewAppointment): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
   /** R12: os que o usuário marcou como cliente ou atende como barbeiro, com início a partir de `from`. */
   listForUser(input: { userId: string; from: Date }): Promise<AppointmentRecord[]>
+  /** R19: os mesmos, com início antes de `before`, do mais recente ao mais antigo, até `limit`. */
+  listPastForUser(input: { userId: string; before: Date; limit: number }): Promise<AppointmentRecord[]>
+  /** R19: grava a avaliação; a segunda do mesmo agendamento cai no UNIQUE do banco. */
+  createReview(input: {
+    appointmentId: string
+    barbershopId: string
+    clientUserId: string
+    review: NewReview
+  }): Promise<Result<NewReview, 'ALREADY_REVIEWED'>>
+  /** R19: avaliações dos agendamentos pedidos (os sem avaliação ficam de fora). */
+  reviewsFor(appointmentIds: readonly string[]): Promise<Map<string, NewReview>>
   /** R15: todos os da barbearia em [from, to). */
   listForBarbershop(input: { barbershopId: string; from: Date; to: Date }): Promise<AppointmentRecord[]>
   /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
@@ -111,11 +124,31 @@ export interface CommissionLedger {
   }): Promise<void>
 }
 
+/**
+ * Spec 004, R7: não compareceu sem ter pago → cobrança em aberto. Implementada pelo módulo
+ * pagamentos (`createNoShowSettlement`); sem ela, marcar não compareceu só muda o agendamento.
+ */
+export interface NoShowSettlement {
+  settle(input: { appointmentId: string; barbershopId: string; clientUserId: string; priceCents: number }): Promise<void>
+}
+
+/**
+ * Spec 004, R8, R10: o que impede o cliente de agendar: quanto ele deve em cobranças em aberto
+ * (0 = nada) e os bloqueios dele na barbearia. Implementada pelo módulo pagamentos
+ * (`createDebtCheck`); sem ela, ninguém é barrado.
+ */
+export interface DebtCheck {
+  openChargesCentsOf(clientUserId: string): Promise<number>
+  blocksFor(input: { clientUserId: string; barbershopId: string }): Promise<ClientBlocks>
+}
+
 export type AgendaPorts = {
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
   checkout: OnlineCheckout
   commissions: CommissionLedger
+  noShows: NoShowSettlement
+  debts: DebtCheck
   clock: Clock
 }
