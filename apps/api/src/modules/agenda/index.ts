@@ -59,7 +59,10 @@ export type AgendaModuleOptions = {
 }
 
 /** Sem o módulo pagamentos, ninguém tem cobrança em aberto. */
-const noDebts: DebtCheck = { openChargesCentsOf: async () => 0 }
+const noDebts: DebtCheck = {
+  openChargesCentsOf: async () => 0,
+  blocksFor: async () => ({ barbershop: false, barberUserIds: [] }),
+}
 
 /** Sem o módulo pagamentos, marcar não compareceu só muda o agendamento. */
 const noNoShowSettlement: NoShowSettlement = { settle: async () => {} }

@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   appointmentResponseSchema,
   barbershopChargesResponseSchema,
+  clientBlockListResponseSchema,
   barbershopResponseSchema,
   chargeCheckoutResponseSchema,
   outstandingChargesResponseSchema,
@@ -124,7 +125,7 @@ const paidSession = (id: string, paymentId: string) => ({
   },
 })
 
-function call(app: App, token: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) {
+function call(app: App, token: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) {
   return app.inject({ method, url, payload: payload as object, cookies: { [SESSION_COOKIE]: token } })
 }
 
@@ -196,7 +197,7 @@ async function onlinePayment(appointmentId: string, barbershopId: string, status
 }
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE client_blocks, payment_events, outstanding_charges, commission_entries, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {
@@ -402,5 +403,102 @@ describe('restrição por inadimplência e quitação (spec 004, R8, R9)', () =>
     // O agendamento da cobrança continua como estava (não compareceu).
     expect((await db.appointment.findFirstOrThrow({ where: { outstandingCharge: { id: chargeId } } })).status).toBe('no_show')
     expect((await bookAt(tenTen, '11:00')).statusCode).toBe(201)
+  })
+})
+
+describe('bloqueio manual (spec 004, R10, R11)', () => {
+  /** Zé deve R$ 50 na Navalha (não compareceu); a Ana tem a Capital, com horário livre na segunda. */
+  async function owingWithCapital() {
+    const ctx = await scenario()
+    const tenTen = await makeApp(fixedClock(at('10:10')))
+    await call(tenTen, ctx.leo, 'POST', `/appointments/${ctx.appointmentId}/no-show`, {})
+    const chargeId = (await db.outstandingCharge.findFirstOrThrow()).id
+
+    const setup = await makeApp()
+    const capitalId = barbershopResponseSchema.parse(
+      (await call(setup, ctx.ana, 'POST', '/barbershops', {
+        name: 'Capital',
+        cep: '01310100',
+        street: 'Avenida Paulista',
+        number: '900',
+        neighborhood: 'Bela Vista',
+        city: 'São Paulo',
+        state: 'SP',
+        alsoBarber: true,
+      })).json(),
+    ).barbershop.id
+    const capitalService = serviceResponseSchema.parse(
+      (await call(setup, ctx.ana, 'POST', `/barbershops/${capitalId}/services`, { name: 'Corte', priceCents: 4000, durationMinutes: 30 })).json(),
+    ).service.id
+    const anaMembership = (await db.barberMembership.findFirstOrThrow({ where: { barbershopId: capitalId } })).id
+    await call(setup, ctx.ana, 'PUT', `/barbershops/${capitalId}/memberships/${anaMembership}/services/${capitalService}`, {})
+    await call(setup, ctx.ana, 'POST', `/memberships/${anaMembership}/availability`, {
+      weekday: 1,
+      startMinute: 9 * 60,
+      endMinute: 12 * 60,
+      validFrom: '2026-11-01',
+    })
+
+    const navalhaService = (await db.service.findFirstOrThrow({ where: { barbershopId: ctx.shopId } })).id
+    const navalhaMembership = (await db.barberMembership.findFirstOrThrow({ where: { barbershopId: ctx.shopId } })).id
+    const book = (shop: 'navalha' | 'capital', time: string) =>
+      call(tenTen, ctx.ze, 'POST', `/barbershops/${shop === 'navalha' ? ctx.shopId : capitalId}/appointments`, {
+        serviceId: shop === 'navalha' ? navalhaService : capitalService,
+        membershipId: shop === 'navalha' ? navalhaMembership : anaMembership,
+        startsAt: at(time),
+        paymentMethod: 'on_site',
+      })
+    const blocksUrl = `/barbershops/${ctx.shopId}/blocks`
+    return { ...ctx, tenTen, chargeId, book, blocksUrl }
+  }
+
+  it('CA7: bloqueado pelo gerente da Navalha, quita, continua sem agendar lá, agenda na Capital, e a lista mostra a quitação', async () => {
+    const { leo, shopId, tenTen, chargeId, book, blocksUrl } = await owingWithCapital()
+
+    const blocked = await call(tenTen, leo, 'POST', blocksUrl, { chargeId, scope: 'barbershop' })
+    expect(blocked.statusCode).toBe(201)
+    await call(tenTen, leo, 'POST', `/barbershops/${shopId}/outstanding-charges/${chargeId}/settle`, { method: 'cash' })
+
+    const atNavalha = await book('navalha', '11:00')
+    expect(atNavalha.statusCode).toBe(403)
+    expect(atNavalha.json()).toMatchObject({ error: 'CLIENT_BLOCKED' })
+    expect((await book('capital', '11:00')).statusCode).toBe(201)
+
+    const { blocks } = clientBlockListResponseSchema.parse((await call(tenTen, leo, 'GET', blocksUrl)).json())
+    expect(blocks).toEqual([
+      expect.objectContaining({ scope: 'barbershop', client: expect.objectContaining({ name: 'Zé' }), barber: null }),
+    ])
+    expect(blocks[0]?.chargeSettledAt).toBe(new Date(at('10:10')).toISOString())
+  })
+
+  it('desbloquear libera na hora', async () => {
+    const { leo, shopId, tenTen, chargeId, book, blocksUrl } = await owingWithCapital()
+    const block = await call(tenTen, leo, 'POST', blocksUrl, { chargeId, scope: 'barber' })
+    expect(block.json()).toMatchObject({ block: { scope: 'barber', barber: { name: 'Léo' } } })
+    await call(tenTen, leo, 'POST', `/barbershops/${shopId}/outstanding-charges/${chargeId}/settle`, { method: 'pix' })
+    expect((await book('navalha', '11:00')).statusCode).toBe(403)
+
+    const blockId = block.json().block.id as string
+    expect((await call(tenTen, leo, 'DELETE', `${blocksUrl}/${blockId}`)).statusCode).toBe(204)
+
+    expect((await book('navalha', '11:00')).statusCode).toBe(201)
+  })
+
+  it('só com cobrança em aberto, uma vez, e só por quem é da barbearia', async () => {
+    const { leo, ze, ana, shopId, tenTen, chargeId, blocksUrl } = await owingWithCapital()
+
+    expect((await call(tenTen, ana, 'POST', blocksUrl, { chargeId, scope: 'barbershop' })).statusCode).toBe(404)
+    expect((await call(tenTen, ze, 'POST', blocksUrl, { chargeId, scope: 'barber' })).statusCode).toBe(404)
+    expect((await call(tenTen, leo, 'POST', blocksUrl, { chargeId, scope: 'barbershop' })).statusCode).toBe(201)
+    expect((await call(tenTen, leo, 'POST', blocksUrl, { chargeId, scope: 'barbershop' })).statusCode).toBe(409)
+
+    // Com a cobrança quitada, um bloqueio novo não pode mais nascer dela.
+    await call(tenTen, leo, 'POST', `/barbershops/${shopId}/outstanding-charges/${chargeId}/settle`, { method: 'card' })
+    const late = await call(tenTen, leo, 'POST', blocksUrl, { chargeId, scope: 'barber' })
+    expect(late.statusCode).toBe(409)
+    expect(late.json()).toMatchObject({ error: 'NO_OPEN_CHARGE' })
+
+    const asOther = clientBlockListResponseSchema.parse((await call(tenTen, ana, 'GET', blocksUrl)).json())
+    expect(asOther.blocks).toEqual([])
   })
 })

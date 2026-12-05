@@ -34,6 +34,9 @@ model User {
   reviews             Review[]            @relation("ReviewClient")
   recordedPayments    Payment[]           @relation("PaymentRecorder")
   outstandingCharges  OutstandingCharge[] @relation("OutstandingChargeClient")
+  blocksAsBarber      ClientBlock[]       @relation("ClientBlockBarber")
+  blocksAsClient      ClientBlock[]       @relation("ClientBlockClient")
+  blocksCreated       ClientBlock[]       @relation("ClientBlockCreator")
 
   @@map("users")
 }
@@ -416,10 +419,41 @@ model OutstandingCharge {
   createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz
   payments      Payment[]
+  blocks        ClientBlock[]
 
   @@index([clientUserId, status])
   @@index([barbershopId, status])
   @@map("outstanding_charges")
+}
+
+/// Alcance do bloqueio (spec 004, R10): a barbearia inteira (gerente) ou só um barbeiro (ele mesmo).
+enum ClientBlockScope {
+  barbershop
+  barber
+
+  @@map("client_block_scope")
+}
+
+/// Bloqueio (spec 004, R10, R11; CONTEXT "Bloqueio"): nasce de uma cobrança em aberto e não cai com a
+/// quitação; desbloquear apaga a linha. No máximo um por cliente na barbearia e um por barbeiro.
+model ClientBlock {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String            @map("barbershop_id") @db.Uuid
+  scope           ClientBlockScope
+  /// Só no bloqueio de um barbeiro: quem bloqueou para si.
+  barberUserId    String?           @map("barber_user_id") @db.Uuid
+  barber          User?             @relation("ClientBlockBarber", fields: [barberUserId], references: [id], onDelete: Restrict)
+  clientUserId    String            @map("client_user_id") @db.Uuid
+  client          User              @relation("ClientBlockClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  /// A cobrança que motivou o bloqueio (R11: a lista mostra quando foi quitada).
+  chargeId        String            @map("charge_id") @db.Uuid
+  charge          OutstandingCharge @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  createdBy       User              @relation("ClientBlockCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([barbershopId, clientUserId])
+  @@map("client_blocks")
 }
 
 // ─── Comissões (spec 003, R18, R18a; ADR-0014, ADR-0025) ───────────────────
