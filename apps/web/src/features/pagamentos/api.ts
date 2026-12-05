@@ -1,4 +1,9 @@
 import {
+  chargeDisputeListResponseSchema,
+  chargeDisputeResponseSchema,
+  type AcceptDisputeRequest,
+  type ChargeDisputeListResponse,
+  type OpenDisputeRequest,
   clientBlockListResponseSchema,
   clientBlockResponseSchema,
   type ClientBlockListResponse,
@@ -51,4 +56,25 @@ export async function createClientBlock(barbershopId: string, input: CreateBlock
 
 export function removeClientBlock(barbershopId: string, blockId: string): Promise<void> {
   return apiDelete(`${blocksPath(barbershopId)}/${encodeURIComponent(blockId)}`)
+}
+
+/** R12: o cliente contesta a cobrança (declara ter pago no local). */
+export async function openDispute(chargeId: string, input: OpenDisputeRequest) {
+  return (await apiPost(`/outstanding-charges/${encodeURIComponent(chargeId)}/disputes`, input, chargeDisputeResponseSchema)).dispute
+}
+
+const disputesPath = (barbershopId: string) => `/barbershops/${encodeURIComponent(barbershopId)}/disputes`
+
+/** R12: as contestações abertas da barbearia (só gerente). */
+export function fetchChargeDisputes(barbershopId: string, signal?: AbortSignal): Promise<ChargeDisputeListResponse> {
+  return apiGet(disputesPath(barbershopId), chargeDisputeListResponseSchema, { signal })
+}
+
+export async function decideDispute(
+  barbershopId: string,
+  disputeId: string,
+  decision: { action: 'accept'; body: AcceptDisputeRequest } | { action: 'reject' },
+) {
+  const path = `${disputesPath(barbershopId)}/${encodeURIComponent(disputeId)}/${decision.action}`
+  return (await apiPost(path, decision.action === 'accept' ? decision.body : {}, chargeDisputeResponseSchema)).dispute
 }

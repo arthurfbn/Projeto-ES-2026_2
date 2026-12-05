@@ -37,6 +37,8 @@ model User {
   blocksAsBarber      ClientBlock[]       @relation("ClientBlockBarber")
   blocksAsClient      ClientBlock[]       @relation("ClientBlockClient")
   blocksCreated       ClientBlock[]       @relation("ClientBlockCreator")
+  disputesOpened      ChargeDispute[]     @relation("ChargeDisputeClient")
+  disputesDecided     ChargeDispute[]     @relation("ChargeDisputeDecider")
 
   @@map("users")
 }
@@ -420,6 +422,7 @@ model OutstandingCharge {
   updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz
   payments      Payment[]
   blocks        ClientBlock[]
+  disputes      ChargeDispute[]
 
   @@index([clientUserId, status])
   @@index([barbershopId, status])
@@ -454,6 +457,39 @@ model ClientBlock {
 
   @@index([barbershopId, clientUserId])
   @@map("client_blocks")
+}
+
+/// Estados da contestação (spec 004, R12).
+enum ChargeDisputeStatus {
+  open
+  accepted
+  rejected
+
+  @@map("charge_dispute_status")
+}
+
+/// Contestação (spec 004, R12; CONTEXT "Contestação"): o cliente declara ter pago no local uma cobrança
+/// em aberto; um gerente aceita (pagamento registrado, cobrança quitada) ou recusa. No máximo uma
+/// aberta por cobrança (índice parcial na migration).
+model ChargeDispute {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId    String              @map("barbershop_id") @db.Uuid
+  chargeId        String              @map("charge_id") @db.Uuid
+  charge          OutstandingCharge   @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  clientUserId    String              @map("client_user_id") @db.Uuid
+  client          User                @relation("ChargeDisputeClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  /// O que o cliente declarou (opcional, até 300 caracteres).
+  note            String?
+  status          ChargeDisputeStatus @default(open)
+  decidedByUserId String?             @map("decided_by_user_id") @db.Uuid
+  decidedBy       User?               @relation("ChargeDisputeDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  decidedAt       DateTime?           @map("decided_at") @db.Timestamptz
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([barbershopId, status])
+  @@index([chargeId])
+  @@map("charge_disputes")
 }
 
 // ─── Comissões (spec 003, R18, R18a; ADR-0014, ADR-0025) ───────────────────

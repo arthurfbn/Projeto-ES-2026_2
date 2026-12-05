@@ -1,6 +1,7 @@
 import type { Clock } from '../../../shared/clock'
 import type { Result } from '../../../shared/result'
 import type { BlockScope } from '../core/blocks'
+import type { DisputeStatus } from '../core/disputes'
 import type { PaymentEventKind, PaymentStatus } from '../core/payment-outcome'
 
 /** Provedor de pagamento (nome neutro no domínio e no banco; ADR-0017). */
@@ -162,6 +163,42 @@ export interface ClientBlockRepository {
   remove(blockId: string): Promise<void>
   /** R10: os bloqueios do cliente na barbearia, para o agendamento. */
   blocksFor(input: { clientUserId: string; barbershopId: string }): Promise<{ barbershop: boolean; barberUserIds: string[] }>
+}
+
+export type DisputeRecord = {
+  id: string
+  barbershopId: string
+  chargeId: string
+  clientUserId: string
+  note: string | null
+  status: DisputeStatus
+  createdAt: Date
+}
+
+/** Contestações (spec 004, R12). */
+export interface DisputeRepository {
+  open(input: {
+    barbershopId: string
+    chargeId: string
+    clientUserId: string
+    note: string | null
+  }): Promise<Result<DisputeRecord, 'DISPUTE_ALREADY_OPEN'>>
+  findById(disputeId: string): Promise<DisputeRecord | null>
+  listOpenForBarbershop(barbershopId: string): Promise<DisputeRecord[]>
+  /** A contestação mais recente de cada cobrança pedida. */
+  latestForCharges(chargeIds: readonly string[]): Promise<Map<string, { id: string; status: DisputeStatus }>>
+  /**
+   * R12, aceita: contestação aceita, cobrança quitada e pagamento no local registrado, numa
+   * transação. false = decidida no meio do caminho ou cobrança já quitada (nada é gravado).
+   */
+  accept(input: {
+    dispute: DisputeRecord
+    charge: OutstandingChargeRecord
+    method: 'cash' | 'card' | 'pix'
+    decidedByUserId: string
+    decidedAt: Date
+  }): Promise<boolean>
+  reject(input: { disputeId: string; decidedByUserId: string; decidedAt: Date }): Promise<boolean>
 }
 
 /** Do módulo barbearias: o usuário é gerente da barbearia (quitação no local, R9). */
