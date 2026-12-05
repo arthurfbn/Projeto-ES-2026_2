@@ -77,16 +77,22 @@ export async function cancelAppointment(
   })
   if (!cancelled) return fail('INVALID_STATUS')
 
-  await ports.settlement.settle({
-    ...plan.value,
-    appointmentId: appointment.id,
-    barbershopId: appointment.barbershopId,
-    clientUserId: appointment.clientUserId,
-    paymentMethod: appointment.paymentMethod,
-    priceCents: appointment.priceCents,
-    cancelledAt: now,
-    cancelledBy,
-  })
+  try {
+    await ports.settlement.settle({
+      ...plan.value,
+      appointmentId: appointment.id,
+      barbershopId: appointment.barbershopId,
+      clientUserId: appointment.clientUserId,
+      paymentMethod: appointment.paymentMethod,
+      priceCents: appointment.priceCents,
+      cancelledAt: now,
+      cancelledBy,
+    })
+  } catch (error) {
+    // O cancelamento já está gravado e não volta atrás: o acerto que falhou (reembolso ou cobrança,
+    // R6, R7) vai para o relatório de erros para ser tratado à mão, e os avisos (R5) saem mesmo assim.
+    ports.errors.capture(error, { step: 'cancellation_settlement', appointmentId: appointment.id })
+  }
 
   const [labeled] = await withLabels(ports, [appointment])
   const managers = (await ports.catalog.managerIds(appointment.barbershopId)).filter((id) => id !== actor.userId)

@@ -37,6 +37,15 @@ const entrySelect = {
   rule: { select: ruleSelect },
 } satisfies Prisma.CommissionEntrySelect
 
+const dashboardEntrySelect = {
+  appointmentId: true,
+  membershipId: true,
+  barbershopId: true,
+  serviceId: true,
+  baseCents: true,
+  commissionCents: true,
+} satisfies Prisma.CommissionEntrySelect
+
 type EntryRow = Prisma.CommissionEntryGetPayload<{ select: typeof entrySelect }>
 type RuleRow = Prisma.CommissionRuleGetPayload<{ select: typeof ruleSelect }>
 type ActivationRow = Prisma.CommissionActivationGetPayload<{ select: typeof activationSelect }>
@@ -206,6 +215,22 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
         orderBy: [{ attendedOn: 'desc' }, { createdAt: 'desc' }],
       })
       return rows.map(toEntry)
+    },
+
+    async dashboardEntries({ membershipIds, fromDay, toDay }) {
+      if (membershipIds.length === 0) return []
+      return db.commissionEntry.findMany({
+        where: { membershipId: { in: [...membershipIds] }, attendedOn: { gte: fromDate(fromDay), lt: fromDate(toDay) } },
+        select: dashboardEntrySelect,
+      })
+    },
+
+    async barbershopEntries({ barbershopIds, fromDay, toDay }) {
+      if (barbershopIds.length === 0) return []
+      return db.commissionEntry.findMany({
+        where: { barbershopId: { in: [...barbershopIds] }, attendedOn: { gte: fromDate(fromDay), lt: fromDate(toDay) } },
+        select: dashboardEntrySelect,
+      })
     },
 
     async endActivation({ activationId, endsOn }) {

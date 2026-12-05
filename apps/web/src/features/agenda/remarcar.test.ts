@@ -38,6 +38,7 @@ const appointment = (role: 'client' | 'barber', proposal: MyAppointment['proposa
   paymentMethod: 'on_site',
   status: 'confirmed',
   proposal,
+  review: null,
 })
 
 const slots: SlotsResponse = {

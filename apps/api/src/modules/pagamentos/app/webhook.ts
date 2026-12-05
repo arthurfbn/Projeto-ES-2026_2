@@ -38,6 +38,13 @@ async function apply(
       paidAt: ports.clock.now(),
     })
   }
+  // Spec 004, R9: o pagamento quita uma cobrança em aberto; o agendamento dela já foi cancelado ou
+  // marcado como não compareceu, e não muda.
+  if (payment.outstandingChargeId) {
+    if (outcome.payment === 'paid') await ports.charges.settle({ chargeId: payment.outstandingChargeId, settledAt: ports.clock.now() })
+    if (outcome.payment === 'expired') await ports.payments.markExpired(payment.id)
+    return 'applied'
+  }
   if (outcome.payment === 'expired') await ports.payments.markExpired(payment.id)
   if (outcome.appointment === 'confirm') await ports.appointments.confirmPending(payment.appointmentId)
   if (outcome.appointment === 'cancel') await ports.appointments.cancelPending(payment.appointmentId)

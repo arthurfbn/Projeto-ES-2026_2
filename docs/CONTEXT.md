@@ -43,7 +43,7 @@ _Evitar_: vitrine, perfil da barbearia
 Carrossel no Início com as barbearias onde o cliente já agendou, da mais recente para a mais antiga. Favoritar barbearia fica para depois.
 
 **Agenda** (Schedule)
-Item da navbar com os agendamentos do usuário: os que ele marcou **como cliente** e os que ele atende **como barbeiro**, sempre com diferença visual nítida entre os dois. "Meus agendamentos", no Início, abre a Agenda só com os de cliente.
+Item da navbar com os agendamentos do usuário: os que ele marcou **como cliente** e os que ele atende **como barbeiro**, sempre com diferença visual nítida entre os dois. "Meus agendamentos", no Início, abre a Agenda só com os de cliente. Mostra **Próximos** (de hoje em diante) e **Anteriores** (os que começaram antes de hoje, do mais recente ao mais antigo, até os 50 últimos); é pelos anteriores que o cliente avalia um atendimento de outro dia (04/12).
 
 **Cliente** (Client)
 Perfil de quem agenda e recebe serviços em qualquer barbearia.

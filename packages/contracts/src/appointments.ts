@@ -51,7 +51,15 @@ export const appointmentErrorMessages = {
   SLOT_NOT_AVAILABLE: 'Esse horário não está mais livre. Escolha outro.',
   PAYMENT_UNAVAILABLE: 'O pagamento online não está disponível agora. Escolha pagar no local ou tente mais tarde.',
   INVALID_TIP: tipMessage,
+  CLIENT_HAS_OPEN_CHARGES: 'Você tem cobrança em aberto. Quite no Início para voltar a agendar.',
+  CLIENT_BLOCKED: 'Você não pode agendar com este barbeiro ou nesta barbearia. Fale com a barbearia.',
 } as const
+
+/** Spec 004, R8: a mensagem do erro de inadimplência, com o valor devido. */
+export function openChargesMessage(openChargesCents: number): string {
+  const amount = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(openChargesCents / 100)
+  return `Você tem ${amount} em cobranças em aberto. Quite no Início para voltar a agendar.`
+}
 
 export type AppointmentStatus = z.infer<typeof appointmentStatusSchema>
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>

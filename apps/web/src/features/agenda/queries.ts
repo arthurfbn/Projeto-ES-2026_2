@@ -1,6 +1,6 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { CompleteAppointmentRequest, CreateClosureRequest } from '@shavey/contracts'
+import type { CompleteAppointmentRequest, CreateClosureRequest, ReviewRequest } from '@shavey/contracts'
 import {
   answerProposal,
   cancelAppointment,
@@ -13,15 +13,25 @@ import {
   fetchMyAppointments,
   fetchRecentBarbershops,
   removeClosure,
+  reviewAppointment,
 } from './api'
 
 /** Chave raiz da Agenda: agendar (ou mudar status) invalida tudo que começa com ela. */
 export const scheduleQueryKey = ['schedule'] as const
 
-export function useMyAppointments(onlyClient: MaybeRefOrGetter<boolean>) {
+export function useMyAppointments(onlyClient: MaybeRefOrGetter<boolean>, past: MaybeRefOrGetter<boolean> = false) {
   return useQuery({
-    queryKey: computed(() => [...scheduleQueryKey, 'mine', toValue(onlyClient)] as const),
-    queryFn: ({ signal }) => fetchMyAppointments(toValue(onlyClient), signal),
+    queryKey: computed(() => [...scheduleQueryKey, 'mine', toValue(onlyClient), toValue(past)] as const),
+    queryFn: ({ signal }) => fetchMyAppointments({ onlyClient: toValue(onlyClient), past: toValue(past) }, signal),
+  })
+}
+
+/** R19: avaliar recarrega a Agenda, que passa a mostrar a nota. */
+export function useReview(appointmentId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: ReviewRequest) => reviewAppointment(toValue(appointmentId), input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
   })
 }
 

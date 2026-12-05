@@ -1,5 +1,12 @@
 import { buildApp } from './app'
-import { createAgendaModule, createAppointmentPaymentState, createGigSchedule } from './modules/agenda'
+import {
+  createAgendaModule,
+  createAppointmentPaymentState,
+  createAppointmentSummaries,
+  createAttendanceCounts,
+  createGigSchedule,
+  createReviewRatings,
+} from './modules/agenda'
 import { createNoticePublisher, createNoticesModule } from './modules/avisos'
 import {
   createBarbershopProfilesQuery,
@@ -9,6 +16,9 @@ import {
 } from './modules/barbearias'
 import { createCommissionLedger, createCommissionsModule, createGigCommissions } from './modules/comissoes'
 import {
+  createCancellationSettlement,
+  createDebtCheck,
+  createNoShowSettlement,
   createOnlineCheckout,
   createPaymentsModule,
   createPaymentTips,
@@ -64,6 +74,10 @@ const agendaOptions = {
   notices,
   checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
   commissions: createCommissionLedger(db),
+  settlement: createCancellationSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+  noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+  errors: errorReporter,
+  debts: createDebtCheck(db),
 }
 
 const app = await buildApp({
@@ -88,6 +102,11 @@ const app = await buildApp({
       clock: systemClock,
       parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
       appointments: createAppointmentPaymentState(db, systemClock),
+      summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+      requireUser: identity.requireUser,
+      catalog: createBookingCatalog(db),
+      users,
+      gateway: paymentGateway,
     }),
     createCommissionsModule({
       db,
@@ -96,6 +115,8 @@ const app = await buildApp({
       catalog: createCommissionCatalog(db),
       users,
       tips: createPaymentTips(db),
+      ratings: createReviewRatings(db),
+      attendance: createAttendanceCounts(db),
     }),
     createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
