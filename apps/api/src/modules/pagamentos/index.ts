@@ -1,13 +1,22 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
+import { createPrismaOutstandingChargeRepository } from './adapters/prisma-outstanding-charge-repository'
 import { createPrismaPaymentRepository } from './adapters/prisma-payment-repository'
+import { settleCancellation, settleNoShow, type SettlementPorts } from './app/settlement'
+import { registerChargeRoutes } from './http/charge-routes'
 import { startCheckout } from './app/checkout'
-import type { AppointmentPaymentState, PaymentEventParser, PaymentGateway, PaymentPorts } from './app/ports'
+import type {
+  AppointmentPaymentState,
+  AppointmentSummaries,
+  PaymentEventParser,
+  PaymentGateway,
+  PaymentPorts,
+} from './app/ports'
 import { registerWebhookRoutes } from './http/webhook-routes'
 
 /** API pública do módulo pagamentos (pagamento online com o provedor; ADR-0007, ADR-0017). */
-export type { AppointmentPaymentState, PaymentEventParser, PaymentGateway } from './app/ports'
+export type { AppointmentPaymentState, AppointmentSummaries, PaymentEventParser, PaymentGateway } from './app/ports'
 export { createStripeEventParser } from './adapters/stripe-event-parser'
 export { createStripeGateway } from './adapters/stripe-gateway'
 /** Gorjeta paga por atendimento, para os lançamentos de comissão (R21). */
@@ -24,6 +33,38 @@ export function createOnlineCheckout(options: { db: Db; clock: Clock; gateway: P
   }
 }
 
+function settlementPorts(options: { db: Db; clock: Clock; gateway: PaymentGateway | null }): SettlementPorts {
+  return {
+    payments: createPrismaPaymentRepository(options.db),
+    charges: createPrismaOutstandingChargeRepository(options.db),
+    gateway: options.gateway,
+    clock: options.clock,
+  }
+}
+
+/**
+ * Spec 004, R6, R7: acerto do dinheiro de um cancelamento, para a porta `CancellationSettlement`
+ * do módulo agenda (cancelamento, #62). Recebe o que a porta manda; usa a parte recuperável e a retida.
+ */
+export function createCancellationSettlement(options: { db: Db; clock: Clock; gateway: PaymentGateway | null }) {
+  const ports = settlementPorts(options)
+  return {
+    settle: (input: {
+      appointmentId: string
+      barbershopId: string
+      clientUserId: string
+      refundableCents: number
+      retainedCents: number
+    }) => settleCancellation(ports, input),
+  }
+}
+
+/** Spec 004, R7: cobrança do não comparecimento, para a porta `NoShowSettlement` do módulo agenda. */
+export function createNoShowSettlement(options: { db: Db; clock: Clock; gateway: PaymentGateway | null }) {
+  const ports = settlementPorts(options)
+  return { settle: (input: Parameters<typeof settleNoShow>[1]) => settleNoShow(ports, input) }
+}
+
 export type PaymentsModuleOptions = {
   db: Db
   clock: Clock
@@ -31,6 +72,10 @@ export type PaymentsModuleOptions = {
   parsers: { stripe: PaymentEventParser | null }
   /** Do módulo agenda: confirmar ou cancelar o agendamento pendente. */
   appointments: AppointmentPaymentState
+  /** Do módulo agenda: data, serviço e barbearia das cobranças em aberto (R7). */
+  summaries: AppointmentSummaries
+  /** preHandler do módulo identidade: garante `request.user`. */
+  requireUser: preHandlerAsyncHookHandler
 }
 
 export function createPaymentsModule(options: PaymentsModuleOptions) {
@@ -39,7 +84,11 @@ export function createPaymentsModule(options: PaymentsModuleOptions) {
     clock: options.clock,
     appointments: options.appointments,
   }
+  const charges = createPrismaOutstandingChargeRepository(options.db)
   return {
-    register: (app: FastifyInstance) => registerWebhookRoutes(app, ports, options.parsers),
+    async register(app: FastifyInstance) {
+      await registerWebhookRoutes(app, ports, options.parsers)
+      registerChargeRoutes(app, { charges, appointments: options.summaries }, options.requireUser)
+    },
   }
 }

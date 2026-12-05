@@ -2,7 +2,14 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
-import type { AgendaPorts, BarberNames, BookingCatalog, CommissionLedger, OnlineCheckout } from './app/ports'
+import type {
+  AgendaPorts,
+  BarberNames,
+  BookingCatalog,
+  CommissionLedger,
+  NoShowSettlement,
+  OnlineCheckout,
+} from './app/ports'
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerReviewRoutes } from './http/review-routes'
@@ -10,7 +17,10 @@ import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
 /** API pública do módulo agenda (horários livres, agendamentos, Agenda e atendimento). */
-export type { BookingCatalog, CommissionLedger, OnlineCheckout, ServiceOffer } from './app/ports'
+export type { BookingCatalog, CommissionLedger, NoShowSettlement, OnlineCheckout, ServiceOffer } from './app/ports'
+
+/** Data, serviço e barbearia de cada agendamento, para as cobranças em aberto (spec 004, R7). */
+export { createAppointmentSummaries } from './adapters/appointment-summaries'
 
 /** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
 export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
@@ -34,7 +44,12 @@ export type AgendaModuleOptions = {
   checkout?: OnlineCheckout
   /** Do módulo comissões: lançar a comissão ao concluir (R19). */
   commissions: CommissionLedger
+  /** Do módulo pagamentos: cobrança em aberto do não comparecimento (spec 004, R7). */
+  noShows?: NoShowSettlement
 }
+
+/** Sem o módulo pagamentos, marcar não compareceu só muda o agendamento. */
+const noNoShowSettlement: NoShowSettlement = { settle: async () => {} }
 
 /** Sem provedor de pagamento configurado: o online responde "indisponível" (e o agendamento é cancelado). */
 const paymentUnavailable: OnlineCheckout = { start: async () => ({ ok: false, error: 'PAYMENT_UNAVAILABLE' }) }
@@ -46,6 +61,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     users: options.users,
     checkout: options.checkout ?? paymentUnavailable,
     commissions: options.commissions,
+    noShows: options.noShows ?? noNoShowSettlement,
     clock: options.clock,
   }
 

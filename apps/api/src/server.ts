@@ -2,6 +2,7 @@ import { buildApp } from './app'
 import {
   createAgendaModule,
   createAppointmentPaymentState,
+  createAppointmentSummaries,
   createAttendanceCounts,
   createReviewRatings,
 } from './modules/agenda'
@@ -13,6 +14,7 @@ import {
 } from './modules/barbearias'
 import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
 import {
+  createNoShowSettlement,
   createOnlineCheckout,
   createPaymentsModule,
   createPaymentTips,
@@ -81,12 +83,15 @@ const app = await buildApp({
       users,
       checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
       commissions: createCommissionLedger(db),
+      noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
     }),
     createPaymentsModule({
       db,
       clock: systemClock,
       parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
       appointments: createAppointmentPaymentState(db),
+      summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+      requireUser: identity.requireUser,
     }),
     createCommissionsModule({
       db,
