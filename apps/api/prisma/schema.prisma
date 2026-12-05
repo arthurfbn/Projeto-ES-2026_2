@@ -31,6 +31,7 @@ model User {
   receivedInvitations Invitation[]        @relation("InvitationInvitee")
   sentInvitations     Invitation[]        @relation("InvitationInviter")
   clientAppointments  Appointment[]       @relation("AppointmentClient")
+  reviews             Review[]            @relation("ReviewClient")
   recordedPayments    Payment[]           @relation("PaymentRecorder")
 
   @@map("users")
@@ -290,12 +291,30 @@ model Appointment {
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
   payments        Payment[]
   commissionEntry CommissionEntry?
+  review          Review?
 
   @@unique([id, barbershopId])
   @@index([barberUserId, startsAt])
   @@index([barbershopId, startsAt])
   @@index([clientUserId, startsAt])
   @@map("appointments")
+}
+
+/// Avaliação (spec 004, R19): nota de 1 a 5 e comentário opcional do cliente a um agendamento
+/// concluído dele. Uma por agendamento (UNIQUE); não é editada.
+model Review {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId  String      @map("barbershop_id") @db.Uuid
+  appointmentId String      @unique @map("appointment_id") @db.Uuid
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  clientUserId  String      @map("client_user_id") @db.Uuid
+  client        User        @relation("ReviewClient", fields: [clientUserId], references: [id], onDelete: Restrict)
+  rating        Int         @db.SmallInt
+  comment       String?
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([barbershopId, createdAt])
+  @@map("reviews")
 }
 
 // ─── Pagamentos (spec 003, R14, R16, R17; ADR-0007, ADR-0013, ADR-0017) ─────
