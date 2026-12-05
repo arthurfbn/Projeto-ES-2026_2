@@ -25,8 +25,11 @@ const db = createDb(databaseUrl)
 const at = (time: string, date = '2026-12-07') => `${date}T${time}:00-03:00`
 /** Acertos pedidos à porta de pagamentos (#64), para conferir o que o cancelamento manda. */
 let settled: Parameters<CancellationSettlement['settle']>[0][] = []
+/** Erros que o cancelamento mandou para o relatório de erros (ADR-0017). */
+let captured: { error: unknown; context?: Record<string, unknown> }[] = []
+const recordSettlement: CancellationSettlement = { settle: async (input) => void settled.push(input) }
 
-async function makeApp(now: string) {
+async function makeApp(now: string, settlement: CancellationSettlement = recordSettlement) {
   const clock = fixedClock(now)
   const identity = createIdentityModule({
     db,
@@ -50,7 +53,8 @@ async function makeApp(now: string) {
         users,
         notices: createNoticePublisher(db),
         commissions: createCommissionLedger(db),
-        settlement: { settle: async (input) => void settled.push(input) },
+        settlement,
+        errors: { capture: (error, context) => void captured.push({ error, context }), async flush() {} },
       }),
       createNoticesModule({ db, requireUser: identity.requireUser }),
     ],
@@ -137,6 +141,7 @@ const notices = async (token: string) =>
 
 beforeEach(async () => {
   settled = []
+  captured = []
   await db.$executeRaw`TRUNCATE TABLE schedule_closures, notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
@@ -236,6 +241,24 @@ describe('cancelamento (spec 004, R1–R5)', () => {
     expect(again.statusCode).toBe(409)
     expect(again.json()).toMatchObject({ error: 'INVALID_STATUS' })
     expect(settled).toHaveLength(1)
+  })
+
+  it('se o acerto do pagamento falha, o cancelamento vale, os gerentes são avisados e o erro vai para o relatório', async () => {
+    const { ze, leo, book } = await scenario()
+    const id = await book('10:00', at('10:00', '2026-12-04'))
+    const failing: CancellationSettlement = {
+      settle: async () => {
+        throw new Error('provedor recusou o reembolso')
+      },
+    }
+
+    const response = await call(await makeApp(at('20:00', '2026-12-06'), failing), ze, 'POST', `/appointments/${id}/cancel`)
+
+    expect(response.statusCode).toBe(200)
+    expect((await db.appointment.findUniqueOrThrow({ where: { id } })).status).toBe('cancelled')
+    expect((await notices(leo)).unreadCount).toBe(1)
+    expect(captured).toHaveLength(1)
+    expect(captured[0]?.context).toMatchObject({ step: 'cancellation_settlement', appointmentId: id })
   })
 
   it('o horário cancelado volta a ficar livre', async () => {

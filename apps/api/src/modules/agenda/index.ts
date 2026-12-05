@@ -1,6 +1,7 @@
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
+import { createConsoleErrorReporter, type ErrorReporter } from '../../shared/observability/error-reporter'
 import { noSettlementYet } from './adapters/no-settlement-yet'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
 import { createPrismaClosureRepository } from './adapters/prisma-closure-repository'
@@ -10,6 +11,8 @@ import type {
   BookingCatalog,
   CancellationSettlement,
   CommissionLedger,
+  DebtCheck,
+  NoShowSettlement,
   Notices,
   OnlineCheckout,
 } from './app/ports'
@@ -18,14 +21,32 @@ import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerCancellationRoutes } from './http/cancellation-routes'
 import { registerClosureRoutes } from './http/closure-routes'
 import { registerRescheduleRoutes } from './http/reschedule-routes'
+import { registerReviewRoutes } from './http/review-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
 /** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento, cancelamento, fechamento de agenda e remarcação). */
-export type { BookingCatalog, CancellationSettlement, CommissionLedger, OnlineCheckout, ServiceOffer } from './app/ports'
+export type {
+  BookingCatalog,
+  CancellationSettlement,
+  CommissionLedger,
+  DebtCheck,
+  NoShowSettlement,
+  OnlineCheckout,
+  ServiceOffer,
+} from './app/ports'
+
+/** Data, serviço e barbearia de cada agendamento, para as cobranças em aberto (spec 004, R7). */
+export { createAppointmentSummaries } from './adapters/appointment-summaries'
 
 /** Pago → confirmado; sessão expirada → cancelado. Para o webhook do módulo pagamentos (ADR-0013). */
 export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } from './adapters/prisma-appointment-payment-state'
+
+/** Nota das avaliações por atendimento, para o painel do barbeiro (R20). */
+export { createPrismaReviewRatings as createReviewRatings } from './adapters/prisma-review-ratings'
+
+/** Cancelamentos e não comparecimentos no período, para o painel do gerente (R21). */
+export { createPrismaAttendanceCounts as createAttendanceCounts } from './adapters/prisma-attendance-counts'
 
 export type AgendaModuleOptions = {
   db: Db
@@ -44,7 +65,22 @@ export type AgendaModuleOptions = {
   checkout?: OnlineCheckout
   /** Do módulo comissões: lançar a comissão ao concluir (R19). */
   commissions: CommissionLedger
+  /** Do módulo pagamentos: cobrança em aberto do não comparecimento (spec 004, R7). */
+  noShows?: NoShowSettlement
+  /** Do módulo pagamentos: cobrança em aberto barra o agendamento (spec 004, R8). */
+  debts?: DebtCheck
+  /** Relatório de erros da composição. Padrão: log no console. */
+  errors?: ErrorReporter
 }
+
+/** Sem o módulo pagamentos, ninguém tem cobrança em aberto. */
+const noDebts: DebtCheck = {
+  openChargesCentsOf: async () => 0,
+  blocksFor: async () => ({ barbershop: false, barberUserIds: [] }),
+}
+
+/** Sem o módulo pagamentos, marcar não compareceu só muda o agendamento. */
+const noNoShowSettlement: NoShowSettlement = { settle: async () => {} }
 
 /** Sem provedor de pagamento configurado: o online responde "indisponível" (e o agendamento é cancelado). */
 const paymentUnavailable: OnlineCheckout = { start: async () => ({ ok: false, error: 'PAYMENT_UNAVAILABLE' }) }
@@ -59,6 +95,9 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     settlement: options.settlement ?? noSettlementYet,
     checkout: options.checkout ?? paymentUnavailable,
     commissions: options.commissions,
+    noShows: options.noShows ?? noNoShowSettlement,
+    debts: options.debts ?? noDebts,
+    errors: options.errors ?? createConsoleErrorReporter((obj, msg) => console.error(msg, obj)),
     clock: options.clock,
   }
 
@@ -71,6 +110,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerCancellationRoutes(app, ports, options.requireUser)
       registerClosureRoutes(app, ports, options.requireUser)
       registerRescheduleRoutes(app, ports, options.requireUser)
+      registerReviewRoutes(app, ports, options.requireUser)
     },
   }
 }

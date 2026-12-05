@@ -35,6 +35,14 @@ export function createStripeGateway(secretKey: string): PaymentGateway {
       if (!session.url) throw new Error('Sessão de pagamento sem URL')
       return { providerSessionId: session.id, checkoutUrl: session.url }
     },
+
+    async refund({ providerPaymentId, amountCents, idempotencyKey }) {
+      await stripe.refunds.create({ payment_intent: providerPaymentId, amount: amountCents }, { idempotencyKey })
+    },
+
+    async expireCheckout(providerSessionId) {
+      await stripe.checkout.sessions.expire(providerSessionId)
+    },
   }
 }
 

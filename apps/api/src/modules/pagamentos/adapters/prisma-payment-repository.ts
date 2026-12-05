@@ -21,7 +21,10 @@ export function createPrismaPaymentRepository(db: Db): PaymentRepository {
     },
 
     findById: (paymentId) =>
-      db.payment.findUnique({ where: { id: paymentId }, select: { id: true, appointmentId: true, status: true } }),
+      db.payment.findUnique({
+        where: { id: paymentId },
+        select: { id: true, appointmentId: true, status: true, outstandingChargeId: true },
+      }),
 
     async markPaid({ paymentId, providerPaymentId, paidAt }) {
       await db.payment.updateMany({
@@ -32,6 +35,28 @@ export function createPrismaPaymentRepository(db: Db): PaymentRepository {
 
     async markExpired(paymentId) {
       await db.payment.updateMany({ where: { id: paymentId, status: 'pending' }, data: { status: 'expired' } })
+    },
+
+    onlinePaymentOf: (appointmentId) =>
+      db.payment.findFirst({
+        where: { appointmentId, provider: { not: 'manual' } },
+        select: { id: true, status: true, tipCents: true, providerPaymentId: true, providerSessionId: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+
+    async claimRefund({ paymentId, refundedCents, refundedAt }) {
+      const { count } = await db.payment.updateMany({
+        where: { id: paymentId, status: 'paid' },
+        data: { status: 'refunded', refundedCents, refundedAt },
+      })
+      return count > 0
+    },
+
+    async releaseRefund(paymentId) {
+      await db.payment.updateMany({
+        where: { id: paymentId, status: 'refunded' },
+        data: { status: 'paid', refundedCents: null, refundedAt: null },
+      })
     },
 
     async eventSeen({ provider, providerEventId }) {

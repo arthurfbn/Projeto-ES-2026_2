@@ -39,7 +39,7 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
 - R18. Ao aceitar, o período vira disponibilidade datada do barbeiro naquela barbearia. Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
 
 **Avaliação e painel**
-- R19. **Avaliação:** o cliente dá nota de 1 a 5 e comentário opcional a um agendamento **concluído** dele. Uma por agendamento.
+- R19. **Avaliação:** o cliente dá nota de 1 a 5 e comentário opcional (até 500 caracteres) a um agendamento **concluído** dele. Uma por agendamento, sem edição e sem prazo. _(04/12)_ O cliente avalia pela Agenda: o concluído mostra "Avaliar" e, depois, a nota. A Agenda ganha **Anteriores** (os que começaram antes de hoje, até os 50 últimos), para que um atendimento de outro dia possa ser avaliado.
 - R20. **Painel do barbeiro:** faturamento gerado, comissão, gorjetas, margem (comissão ÷ faturamento), ticket médio, média das avaliações e serviços mais bem avaliados; filtros por período e barbearia (cliente, se der tempo). Só dados dele.
 - R21. **Painel do gerente:** por barbearia — faturamento, resultado (faturamento − comissões), margem, comissões e faturamento por barbeiro, cancelamentos e não comparecimentos; geral — os mesmos somados entre as barbearias que administra. Só barbearias em que é gerente.
 

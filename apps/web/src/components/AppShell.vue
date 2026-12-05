@@ -16,12 +16,23 @@ const { data: me } = useMe()
 const logout = useLogout()
 const router = useRouter()
 
-const links = [
+type NavLink = {
+  to: { name: string }
+  label: string
+  short?: string
+  icon: 'home' | 'schedule' | 'notices' | 'dashboard' | 'create'
+}
+
+/** "Painel" só para quem atende ou gerencia alguma barbearia (R20, R21). */
+const links = computed<NavLink[]>(() => [
   { to: { name: 'home' }, label: 'Início', icon: 'home' },
   { to: { name: 'schedule' }, label: 'Agenda', icon: 'schedule' },
   { to: { name: 'notices' }, label: 'Avisos', icon: 'notices' },
+  ...(me.value?.memberships.length || me.value?.managedBarbershops.length
+    ? [{ to: { name: 'dashboard' }, label: 'Painel', icon: 'dashboard' as const }]
+    : []),
   { to: { name: 'create-barbershop' }, label: 'Criar barbearia', short: 'Criar', icon: 'create' },
-] as const
+])
 
 /** Spec 004, R5: contador de avisos não lidos ao lado de "Avisos". */
 const { data: notices } = useNotices(() => Boolean(me.value))
@@ -90,7 +101,8 @@ const activeClass = 'bg-accent text-accent-foreground'
 
     <nav
       aria-label="Principal"
-      class="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      class="fixed inset-x-0 bottom-0 z-10 grid border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      :class="links.length === 5 ? 'grid-cols-6' : 'grid-cols-5'"
     >
       <RouterLink
         v-for="link in links"
@@ -106,7 +118,7 @@ const activeClass = 'bg-accent text-accent-foreground'
             class="absolute -right-2 -top-1 rounded-full bg-destructive px-1.5 text-[0.6875rem] font-bold leading-4 text-destructive-foreground"
           >{{ unread }}<span class="sr-only"> não lidos</span></span>
         </span>
-        {{ 'short' in link ? link.short : link.label }}
+        {{ link.short ?? link.label }}
       </RouterLink>
       <button
         type="button"
