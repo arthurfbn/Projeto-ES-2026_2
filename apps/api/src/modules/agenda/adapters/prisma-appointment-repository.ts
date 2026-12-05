@@ -128,7 +128,35 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       return rows.map((row) => row.barbershopId)
     },
 
-    findById: (appointmentId) => db.appointment.findUnique({ where: { id: appointmentId }, select: recordFields }),
+    async findById(appointmentId) {
+      const row = await db.appointment.findUnique({ where: { id: appointmentId }, select: { ...recordFields, createdAt: true } })
+      if (!row) return null
+      const { createdAt, ...record } = row
+      return { ...record, bookedAt: createdAt }
+    },
+
+    async listCancellableForBarber({ barberUserId, barbershopIds, from, to }) {
+      const rows = await db.appointment.findMany({
+        where: {
+          barberUserId,
+          barbershopId: { in: barbershopIds },
+          status: { in: ['pending', 'confirmed'] },
+          startsAt: { lt: to },
+          endsAt: { gt: from },
+        },
+        select: { id: true },
+        orderBy: { startsAt: 'asc' },
+      })
+      return rows.map((row) => row.id)
+    },
+
+    async cancel({ appointmentId, from, ...cancellation }) {
+      const { count } = await db.appointment.updateMany({
+        where: { id: appointmentId, status: from },
+        data: { status: 'cancelled', ...cancellation },
+      })
+      return count > 0
+    },
 
     async transition({ appointmentId, from, to }) {
       const { count } = await db.appointment.updateMany({ where: { id: appointmentId, status: from }, data: { status: to } })
@@ -161,10 +189,10 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       })
     },
 
-    async create(appointment) {
+    async create({ bookedAt, ...appointment }) {
       for (let attempt = 1; ; attempt++) {
         try {
-          const { id } = await db.appointment.create({ data: appointment, select: { id: true } })
+          const { id } = await db.appointment.create({ data: { ...appointment, createdAt: bookedAt }, select: { id: true } })
           return ok({ ...appointment, id })
         } catch (error) {
           if (isOverlapViolation(error)) return fail('SLOT_NOT_AVAILABLE')

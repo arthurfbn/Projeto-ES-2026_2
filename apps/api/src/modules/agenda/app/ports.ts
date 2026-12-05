@@ -1,7 +1,9 @@
 import type { Clock } from '../../../shared/clock'
+import type { ErrorReporter } from '../../../shared/observability/error-reporter'
 import type { Result } from '../../../shared/result'
 import type { OnSitePayment } from '../core/attendance'
 import type { ClientBlocks } from '../core/blocks'
+import type { CancellationActor, CancellationPlan } from '../core/cancellation'
 import type { AppointmentPlan, AppointmentStatus } from '../core/booking'
 import type { NewReview } from '../core/review'
 import type { AvailabilityWindow, BusyInterval } from '../core/slots'
@@ -34,6 +36,10 @@ export interface BookingCatalog {
   }): Promise<{ barbershops: Map<string, string>; services: Map<string, string> }>
   /** R15: o usuário é gerente da barbearia. */
   isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
+  /** Spec 004, R5: quem avisar de um cancelamento. */
+  managerIds(barbershopId: string): Promise<string[]>
+  /** Spec 004, R13: barbearias em que o usuário tem vínculo ativo de barbeiro. */
+  activeBarbershopIds(userId: string): Promise<string[]>
 }
 
 /** Agendamentos ativos (R5) e do dia (R8), lidos da tabela `appointments`. */
@@ -55,7 +61,8 @@ export type AppointmentRecord = NewAppointment & { id: string }
 
 export interface AppointmentRepository {
   /** Traduz a constraint de sobreposição do banco (corrida entre dois clientes, CA8) em erro de domínio. */
-  create(appointment: NewAppointment): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
+  /** `bookedAt` (relógio da aplicação) vira o "agendado em" usado pela política de cancelamento. */
+  create(appointment: NewAppointment & { bookedAt: Date }): Promise<Result<AppointmentRecord, 'SLOT_NOT_AVAILABLE'>>
   /** R12: os que o usuário marcou como cliente ou atende como barbeiro, com início a partir de `from`. */
   listForUser(input: { userId: string; from: Date }): Promise<AppointmentRecord[]>
   /** R19: os mesmos, com início antes de `before`, do mais recente ao mais antigo, até `limit`. */
@@ -74,7 +81,7 @@ export interface AppointmentRepository {
   /** R4: barbearias onde o cliente agendou, da mais recente para a mais antiga. */
   recentBarbershopIds(input: { clientUserId: string; limit: number }): Promise<string[]>
   /** R13: o agendamento pelo id, de qualquer barbearia (quem chama confere barbeiro ou gerente). */
-  findById(appointmentId: string): Promise<AppointmentRecord | null>
+  findById(appointmentId: string): Promise<(AppointmentRecord & { bookedAt: Date }) | null>
   /** Muda o status só se ainda estiver em `from` (duas ações ao mesmo tempo: só uma vale). */
   transition(input: { appointmentId: string; from: AppointmentStatus; to: AppointmentStatus }): Promise<boolean>
   /**
@@ -86,11 +93,60 @@ export interface AppointmentRepository {
     barbershopId: string
     payment: (OnSitePayment & { recordedByUserId: string; paidAt: Date }) | null
   }): Promise<boolean>
+  /** R13: pendentes ou confirmados do barbeiro, nas barbearias dadas, que tocam [from, to). */
+  listCancellableForBarber(input: { barberUserId: string; barbershopIds: string[]; from: Date; to: Date }): Promise<string[]>
+  /** Spec 004, R1: cancela só se ainda estiver em `from`, registrando quem, quando e o percentual. */
+  cancel(input: {
+    appointmentId: string
+    from: AppointmentStatus
+    cancelledAt: Date
+    cancelledBy: CancellationActor
+    /** Nulo só quando foi o sistema (pagamento online que não se concretizou). */
+    cancelledByUserId: string | null
+    refundablePercentage: number
+  }): Promise<boolean>
 }
 
 /** Do módulo identidade: nome de cada barbeiro. */
 export interface BarberNames {
   findNamesByIds(ids: readonly string[]): Promise<Map<string, string>>
+}
+
+/**
+ * Spec 004, R6, R7: o que acontece com o dinheiro depois de um cancelamento (reembolso da parte
+ * recuperável ou cobrança em aberto da retida). Implementada pelo módulo pagamentos (#64); até lá, o
+ * adapter padrão não faz nada.
+ */
+export interface CancellationSettlement {
+  settle(input: CancellationPlan & {
+    appointmentId: string
+    barbershopId: string
+    clientUserId: string
+    paymentMethod: AppointmentRecord['paymentMethod']
+    priceCents: number
+    cancelledAt: Date
+    cancelledBy: CancellationActor
+  }): Promise<void>
+}
+
+/** Do módulo avisos (spec 004, R5). */
+export interface Notices {
+  publish(
+    notices: { userId: string; kind: 'appointment_cancelled'; message: string; barbershopId?: string; appointmentId?: string }[],
+  ): Promise<void>
+}
+
+export type ClosureRecord = { id: string; barbershopId: string | null; startsAt: Date; endsAt: Date }
+
+/** Fechamentos de agenda (spec 004, R13). `barbershopId` null = todas as barbearias. */
+export interface ClosureRepository {
+  create(closure: { userId: string; barbershopId: string | null; startsAt: Date; endsAt: Date }): Promise<ClosureRecord>
+  /** Os do barbeiro que ainda não terminaram, por início. */
+  listForBarber(input: { userId: string; now: Date }): Promise<ClosureRecord[]>
+  /** Devolve false se o fechamento não é do barbeiro. */
+  remove(input: { closureId: string; userId: string }): Promise<boolean>
+  /** Fechamentos de cada barbeiro (por userId) que valem nesta barbearia e tocam [from, to). */
+  busyByBarber(input: { userIds: string[]; barbershopId: string; from: Date; to: Date }): Promise<Map<string, BusyInterval[]>>
 }
 
 /**
@@ -143,6 +199,9 @@ export interface DebtCheck {
 }
 
 export type AgendaPorts = {
+  closures: ClosureRepository
+  settlement: CancellationSettlement
+  notices: Notices
   catalog: BookingCatalog
   appointments: AppointmentReader & AppointmentRepository
   users: BarberNames
@@ -150,5 +209,7 @@ export type AgendaPorts = {
   commissions: CommissionLedger
   noShows: NoShowSettlement
   debts: DebtCheck
+  /** Falhas que não desfazem a operação já gravada (ex.: acerto do pagamento após o cancelamento). */
+  errors: ErrorReporter
   clock: Clock
 }
