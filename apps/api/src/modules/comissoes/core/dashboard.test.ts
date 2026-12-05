@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { barberDashboard, checkPeriod, type DashboardEntry } from './dashboard'
+import { barberDashboard, checkPeriod, managerDashboard, type DashboardEntry } from './dashboard'
 
 const corte = 'corte'
 const barba = 'barba'
 
 const entry = (appointmentId: string, overrides: Partial<DashboardEntry> = {}): DashboardEntry => ({
   appointmentId,
+  membershipId: 'leo',
   barbershopId: 'navalha',
   serviceId: corte,
   baseCents: 5000,
@@ -107,5 +108,72 @@ describe('checkPeriod (filtro do painel)', () => {
     })
     expect(checkPeriod({ from: '2026-12-05', to: '2026-12-05' }).ok).toBe(true)
     expect(checkPeriod({ from: '2026-12-10', to: '2026-12-01' })).toEqual({ ok: false, error: 'INVALID_PERIOD' })
+  })
+})
+
+describe('managerDashboard (spec 004, R21)', () => {
+  const memberships = [
+    { id: 'leo', barbershopId: 'navalha' },
+    { id: 'bia', barbershopId: 'navalha' },
+  ]
+
+  it('CA15: faturamento e comissão de cada barbeiro, resultado, margem, cancelamentos e não comparecimentos', () => {
+    const entries = [
+      entry('l1'),
+      entry('l2'),
+      entry('b1', { membershipId: 'bia', baseCents: 3000, commissionCents: 1500 }),
+    ]
+
+    const dashboard = managerDashboard({ entries, memberships, attendance: { cancelledCount: 2, noShowCount: 1 } })
+
+    expect(dashboard.totals).toEqual({
+      revenueCents: 13000,
+      commissionCents: 5500,
+      resultCents: 7500,
+      // 7500 / 13000 = 57,69% → 5769 pontos-base.
+      marginBp: 5769,
+      completedCount: 3,
+      cancelledCount: 2,
+      noShowCount: 1,
+    })
+    expect(dashboard.barbers).toEqual([
+      { membershipId: 'leo', barbershopId: 'navalha', revenueCents: 10000, commissionCents: 4000, completedCount: 2 },
+      { membershipId: 'bia', barbershopId: 'navalha', revenueCents: 3000, commissionCents: 1500, completedCount: 1 },
+    ])
+  })
+
+  it('barbeiro sem atendimento no período aparece com zeros; ordem: maior faturamento primeiro', () => {
+    const dashboard = managerDashboard({
+      entries: [entry('b1', { membershipId: 'bia' })],
+      memberships,
+      attendance: { cancelledCount: 0, noShowCount: 0 },
+    })
+
+    expect(dashboard.barbers.map((barber) => [barber.membershipId, barber.revenueCents])).toEqual([
+      ['bia', 5000],
+      ['leo', 0],
+    ])
+  })
+
+  it('comissão acima do faturamento dá resultado e margem negativos', () => {
+    const dashboard = managerDashboard({
+      entries: [entry('l1', { baseCents: 3000, commissionCents: 4000 })],
+      memberships,
+      attendance: { cancelledCount: 0, noShowCount: 0 },
+    })
+
+    expect(dashboard.totals).toMatchObject({ resultCents: -1000, marginBp: -3333 })
+  })
+
+  it('sem faturamento, margem sem valor', () => {
+    expect(managerDashboard({ entries: [], memberships, attendance: { cancelledCount: 1, noShowCount: 0 } }).totals).toEqual({
+      revenueCents: 0,
+      commissionCents: 0,
+      resultCents: 0,
+      marginBp: null,
+      completedCount: 0,
+      cancelledCount: 1,
+      noShowCount: 0,
+    })
   })
 })

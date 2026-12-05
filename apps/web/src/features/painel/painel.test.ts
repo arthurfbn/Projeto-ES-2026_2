@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import type { BarberDashboardResponse, MeResponse } from '@shavey/contracts'
+import type { BarberDashboardResponse, ManagerDashboardResponse, MeResponse } from '@shavey/contracts'
 import { renderRoute, settle, waitUntil } from '@/test/render'
 
 const server = setupServer()
@@ -60,6 +60,32 @@ const empty: BarberDashboardResponse = {
   topServices: [],
 }
 
+/** CA15: a Navalha com Léo (2 Cortes de R$ 50 a 40%) e Bia (Barba de R$ 30, sem regra). */
+const ca15: ManagerDashboardResponse = {
+  from: '2026-11-01',
+  to: '2026-11-30',
+  barbershopId: null,
+  barbershops: [navalha],
+  totals: {
+    revenueCents: 13000,
+    commissionCents: 4000,
+    resultCents: 9000,
+    marginBp: 6923,
+    completedCount: 3,
+    cancelledCount: 1,
+    noShowCount: 1,
+  },
+  barbers: [
+    { membershipId: '3e9f0a1b-2c3d-4e4f-9a5b-6c7d8e9f0a1b', name: 'Léo', barbershop: navalha, revenueCents: 10000, commissionCents: 4000, completedCount: 2 },
+    { membershipId: '5b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d04', name: 'Bia', barbershop: navalha, revenueCents: 3000, commissionCents: 0, completedCount: 1 },
+  ],
+}
+
+/** Gerente da Navalha que não atende. */
+const manager: MeResponse = { ...leo, managedBarbershops: [navalha, capital], memberships: [] }
+/** Gerente que também atende. */
+const both: MeResponse = { ...leo, managedBarbershops: [navalha] }
+
 function api(me: MeResponse, response: BarberDashboardResponse = ca14) {
   const requested: string[] = []
   server.use(
@@ -70,6 +96,10 @@ function api(me: MeResponse, response: BarberDashboardResponse = ca14) {
     http.get('*/api/me/dashboard', ({ request }) => {
       requested.push(new URL(request.url).search)
       return HttpResponse.json(response)
+    }),
+    http.get('*/api/me/manager-dashboard', ({ request }) => {
+      requested.push(`gerente${new URL(request.url).search}`)
+      return HttpResponse.json(ca15)
     }),
   )
   return requested
@@ -132,5 +162,54 @@ describe('painel do barbeiro (R20)', () => {
     const asClient = await renderRoute('/')
     await waitUntil(() => asClient.wrapper.find('nav[aria-label="Principal"]').exists())
     expect(asClient.wrapper.get('nav[aria-label="Principal"]').text()).not.toContain('Painel')
+  })
+})
+
+describe('painel do gerente (R21)', () => {
+  it('CA15: faturamento, comissões, resultado, margem, cancelamentos, não comparecimentos e a equipe', async () => {
+    api(manager)
+    const { wrapper } = await renderRoute('/painel')
+    await waitUntil(() => wrapper.find('[data-testid="manager-dashboard"]').exists())
+
+    const text = wrapper.get('[data-testid="manager-dashboard"]').text()
+    expect(text).toMatch(/Faturamento\s*R\$\s130,00/)
+    expect(text).toMatch(/Comissões\s*R\$\s40,00/)
+    expect(text).toMatch(/Resultado\s*R\$\s90,00/)
+    expect(text).toMatch(/Margem\s*69,23%/)
+    expect(text).toMatch(/Cancelamentos\s*1/)
+    expect(text).toMatch(/Não compareceu\s*1/)
+    expect(text).toContain('Léo')
+    expect(text).toContain('Bia')
+  })
+
+  it('filtra por barbearia (geral = todas)', async () => {
+    const requested = api(manager)
+    const { wrapper } = await renderRoute('/painel')
+    await waitUntil(() => wrapper.find('[data-testid="manager-dashboard"]').exists())
+
+    await wrapper.get('select').setValue(capital.id)
+    await waitUntil(() => requested.some((search) => search.includes(`barbershopId=${capital.id}`)))
+
+    expect(requested.at(-1)).toMatch(/^gerente/)
+  })
+
+  it('quem atende e gerencia escolhe "Como barbeiro" ou "Como gerente"', async () => {
+    const requested = api(both)
+    const { wrapper } = await renderRoute('/painel')
+    await waitUntil(() => wrapper.find('[data-testid="barber-dashboard"]').exists())
+
+    const asManager = wrapper.findAll('button').find((candidate) => candidate.text() === 'Como gerente')
+    await asManager?.trigger('click')
+    await waitUntil(() => wrapper.find('[data-testid="manager-dashboard"]').exists())
+
+    expect(requested.some((search) => search.startsWith('gerente'))).toBe(true)
+  })
+
+  it('"Painel" aparece na navbar para quem só gerencia', async () => {
+    api(manager)
+    const { wrapper } = await renderRoute('/')
+    await waitUntil(() => wrapper.find('nav[aria-label="Principal"]').exists())
+
+    expect(wrapper.get('nav[aria-label="Principal"]').text()).toContain('Painel')
   })
 })

@@ -18,6 +18,9 @@ export { createPrismaAppointmentPaymentState as createAppointmentPaymentState } 
 /** Nota das avaliações por atendimento, para o painel do barbeiro (R20). */
 export { createPrismaReviewRatings as createReviewRatings } from './adapters/prisma-review-ratings'
 
+/** Cancelamentos e não comparecimentos no período, para o painel do gerente (R21). */
+export { createPrismaAttendanceCounts as createAttendanceCounts } from './adapters/prisma-attendance-counts'
+
 export type AgendaModuleOptions = {
   db: Db
   clock: Clock
