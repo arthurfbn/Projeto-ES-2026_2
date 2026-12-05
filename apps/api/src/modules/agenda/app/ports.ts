@@ -1,4 +1,5 @@
 import type { Clock } from '../../../shared/clock'
+import type { ErrorReporter } from '../../../shared/observability/error-reporter'
 import type { Result } from '../../../shared/result'
 import type { OnSitePayment } from '../core/attendance'
 import type { ClientBlocks } from '../core/blocks'
@@ -190,5 +191,7 @@ export type AgendaPorts = {
   commissions: CommissionLedger
   noShows: NoShowSettlement
   debts: DebtCheck
+  /** Falhas que não desfazem a operação já gravada (ex.: acerto do pagamento após o cancelamento). */
+  errors: ErrorReporter
   clock: Clock
 }

@@ -89,6 +89,7 @@ const app = await buildApp({
       commissions: createCommissionLedger(db),
       settlement: createCancellationSettlement({ db, clock: systemClock, gateway: paymentGateway }),
       noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+      errors: errorReporter,
       debts: createDebtCheck(db),
     }),
     createPaymentsModule({

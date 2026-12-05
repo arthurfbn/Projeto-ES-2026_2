@@ -1,6 +1,7 @@
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import type { Clock } from '../../shared/clock'
 import type { Db } from '../../shared/db/prisma'
+import { createConsoleErrorReporter, type ErrorReporter } from '../../shared/observability/error-reporter'
 import { noSettlementYet } from './adapters/no-settlement-yet'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
 import type {
@@ -65,6 +66,8 @@ export type AgendaModuleOptions = {
   noShows?: NoShowSettlement
   /** Do módulo pagamentos: cobrança em aberto barra o agendamento (spec 004, R8). */
   debts?: DebtCheck
+  /** Relatório de erros da composição. Padrão: log no console. */
+  errors?: ErrorReporter
 }
 
 /** Sem o módulo pagamentos, ninguém tem cobrança em aberto. */
@@ -90,6 +93,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
     commissions: options.commissions,
     noShows: options.noShows ?? noNoShowSettlement,
     debts: options.debts ?? noDebts,
+    errors: options.errors ?? createConsoleErrorReporter((obj, msg) => console.error(msg, obj)),
     clock: options.clock,
   }
 
