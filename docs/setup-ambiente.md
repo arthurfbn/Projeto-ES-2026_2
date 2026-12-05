@@ -63,7 +63,7 @@ gh label create infra --color D4C5F9
    - **Settings → Config-as-code → Railway Config File**: `/apps/api/railway.json` (build, migrations no pre-deploy, start e healthcheck `/health`);
    - **Variables**: `DATABASE_URL = ${{Postgres.DATABASE_URL}}`, `NODE_ENV = production` e as demais da seção 9;
    - **Settings → Networking → Generate Domain**: sai a URL `*.up.railway.app`. Cole essa URL em `apps/web/vercel.json`, no lugar de `TROCAR-PELA-URL-DA-API`, e faça um PR.
-5. Toda semana, confira **Usage**. Se o trial for acabar antes de 07/12, aplique o plano B.
+5. Toda semana, confira **Usage**. Se o trial for acabar antes de 09/12, aplique o plano B.
 
 ## 4. Plano B: Neon + Render (só se o trial do Railway acabar)
 
