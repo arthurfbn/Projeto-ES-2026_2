@@ -54,6 +54,12 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        path: '/avisos',
+        name: 'notices',
+        component: () => import('@/features/avisos/pages/NoticesPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         // Painel do barbeiro e do gerente (spec 004, R20, R21).
         path: '/painel',
         name: 'dashboard',

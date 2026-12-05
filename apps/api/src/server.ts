@@ -4,16 +4,19 @@ import {
   createAppointmentPaymentState,
   createAppointmentSummaries,
   createAttendanceCounts,
+  createGigSchedule,
   createReviewRatings,
 } from './modules/agenda'
+import { createNoticePublisher, createNoticesModule } from './modules/avisos'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
   createBookingCatalog,
   createCommissionCatalog,
 } from './modules/barbearias'
-import { createCommissionLedger, createCommissionsModule } from './modules/comissoes'
+import { createCommissionLedger, createCommissionsModule, createGigCommissions } from './modules/comissoes'
 import {
+  createCancellationSettlement,
   createDebtCheck,
   createNoShowSettlement,
   createOnlineCheckout,
@@ -61,6 +64,21 @@ const identity = createIdentityModule({ db, clock: systemClock, profiles: create
 const users = createUserDirectory(db)
 // Stripe de teste (ADR-0007): sem as chaves, o pagamento online responde "indisponível".
 const paymentGateway = config.stripe ? createStripeGateway(config.stripe.secretKey) : null
+const notices = createNoticePublisher(db)
+const agendaOptions = {
+  db,
+  clock: systemClock,
+  requireUser: identity.requireUser,
+  catalog: createBookingCatalog(db),
+  users,
+  notices,
+  checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
+  commissions: createCommissionLedger(db),
+  settlement: createCancellationSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+  noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
+  errors: errorReporter,
+  debts: createDebtCheck(db),
+}
 
 const app = await buildApp({
   probe: createPrismaDatabaseProbe(db),
@@ -75,23 +93,15 @@ const app = await buildApp({
       clock: systemClock,
       requireUser: identity.requireUser,
       users,
+      // Diária (ADR-0026): o aceite fecha a agenda (agenda) e ativa a regra (comissões).
+      gig: { schedule: createGigSchedule(agendaOptions), commissions: createGigCommissions(db), notices },
     }),
-    createAgendaModule({
-      db,
-      clock: systemClock,
-      requireUser: identity.requireUser,
-      catalog: createBookingCatalog(db),
-      users,
-      checkout: createOnlineCheckout({ db, clock: systemClock, gateway: paymentGateway }),
-      commissions: createCommissionLedger(db),
-      noShows: createNoShowSettlement({ db, clock: systemClock, gateway: paymentGateway }),
-      debts: createDebtCheck(db),
-    }),
+    createAgendaModule(agendaOptions),
     createPaymentsModule({
       db,
       clock: systemClock,
       parsers: { stripe: config.stripe ? createStripeEventParser(config.stripe.webhookSecret) : null },
-      appointments: createAppointmentPaymentState(db),
+      appointments: createAppointmentPaymentState(db, systemClock),
       summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
       requireUser: identity.requireUser,
       catalog: createBookingCatalog(db),
@@ -108,6 +118,7 @@ const app = await buildApp({
       ratings: createReviewRatings(db),
       attendance: createAttendanceCounts(db),
     }),
+    createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
 })
 

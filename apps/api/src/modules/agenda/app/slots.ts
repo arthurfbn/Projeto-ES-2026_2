@@ -12,8 +12,10 @@ export type BookingContext = {
 /** Tudo o que o core precisa para os horários de um serviço num dia, numa barbearia. */
 export async function loadBookingContext(
   ports: AgendaPorts,
-  input: { barbershopId: string; serviceId: string; date: string; membershipId?: string },
+  input: { barbershopId: string; serviceId: string; date: string; membershipId?: string; ignoreAppointmentId?: string },
 ): Promise<BookingContext | null> {
+  // Spec 004, R15: proposta sem resposta até o horário original deixa de reservar o horário proposto.
+  await ports.appointments.clearExpiredProposals(ports.clock.now())
   const offer = await ports.catalog.serviceOffer(input)
   if (!offer) return null
 
@@ -23,8 +25,10 @@ export async function loadBookingContext(
   const userIds = offered.map((barber) => barber.userId)
   const day = saoPauloDayBounds(input.date)
 
-  const [busy, names, appointmentsOnDay] = await Promise.all([
-    ports.appointments.busyByBarber({ userIds, ...day }),
+  const [busy, closed, names, appointmentsOnDay] = await Promise.all([
+    ports.appointments.busyByBarber({ userIds, ...day, ...(input.ignoreAppointmentId ? { ignoreAppointmentId: input.ignoreAppointmentId } : {}) }),
+    // Spec 004, R13: fechamentos de agenda desta barbearia (ou de todas) ocupam o horário como agendamentos.
+    ports.closures.busyByBarber({ userIds, barbershopId: input.barbershopId, ...day }),
     ports.users.findNamesByIds(userIds),
     ports.appointments.countsOnDay({ barbershopId: input.barbershopId, ...day }),
   ])
@@ -34,7 +38,7 @@ export async function loadBookingContext(
     barbers: offered.map((barber) => ({
       ...barber,
       name: names.get(barber.userId) ?? '',
-      busy: busy.get(barber.userId) ?? [],
+      busy: [...(busy.get(barber.userId) ?? []), ...(closed.get(barber.userId) ?? [])],
     })),
     appointmentsOnDay,
   }

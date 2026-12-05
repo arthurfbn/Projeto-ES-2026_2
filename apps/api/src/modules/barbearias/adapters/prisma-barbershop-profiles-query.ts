@@ -18,7 +18,7 @@ export function createPrismaBarbershopProfilesQuery(db: Db) {
         db.barbershopManager.findMany({ where: { userId }, select: { barbershop }, orderBy: byName }),
         db.barberMembership.findMany({
           where: { userId, isActive: true },
-          select: { id: true, barbershop },
+          select: { id: true, kind: true, barbershop },
           orderBy: byName,
         }),
       ])
@@ -28,6 +28,7 @@ export function createPrismaBarbershopProfilesQuery(db: Db) {
           id: row.id,
           barbershopId: row.barbershop.id,
           barbershopName: row.barbershop.name,
+          kind: row.kind,
         })),
       }
     },

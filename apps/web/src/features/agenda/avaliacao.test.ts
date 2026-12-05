@@ -32,6 +32,7 @@ const yesterday: MyAppointment = {
   durationMinutes: 30,
   paymentMethod: 'on_site',
   status: 'completed',
+  proposal: null,
   review: null,
 }
 

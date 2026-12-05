@@ -50,12 +50,17 @@ export async function markNoShow(
   const moved = await moveTo(ports, appointment, plan.value)
   if (!moved.ok) return moved
 
-  await ports.noShows.settle({
-    appointmentId: appointment.id,
-    barbershopId: appointment.barbershopId,
-    clientUserId: appointment.clientUserId,
-    priceCents: appointment.priceCents,
-  })
+  try {
+    await ports.noShows.settle({
+      appointmentId: appointment.id,
+      barbershopId: appointment.barbershopId,
+      clientUserId: appointment.clientUserId,
+      priceCents: appointment.priceCents,
+    })
+  } catch (error) {
+    // "Não compareceu" já está gravado; a cobrança que falhou vai para o relatório de erros.
+    ports.errors.capture(error, { step: 'no_show_settlement', appointmentId: appointment.id })
+  }
   return moved
 }
 

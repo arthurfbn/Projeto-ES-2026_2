@@ -33,6 +33,7 @@ const base = {
   service: { id: '2d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a', name: 'Barba' },
   priceCents: 3500,
   durationMinutes: 30,
+  proposal: null,
   paymentMethod: 'on_site' as const,
   status: 'confirmed' as const,
 }

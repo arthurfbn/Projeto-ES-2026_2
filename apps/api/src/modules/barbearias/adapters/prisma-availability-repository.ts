@@ -35,7 +35,7 @@ const toRecord = ({ validFrom, validUntil, ...window }: Row): AvailabilityRecord
 const byDayAndStart = [{ weekday: 'asc' as const }, { startMinute: 'asc' as const }, { validFrom: 'asc' as const }]
 
 /** A constraint EXCLUDE (23P01) chega embrulhada pelo driver; o nome dela basta para reconhecer. */
-const isOverlapViolation = (error: unknown) => {
+export const isOverlapViolation = (error: unknown) => {
   const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error)
   return text.includes('barber_availabilities_no_overlap') || text.includes('23P01')
 }

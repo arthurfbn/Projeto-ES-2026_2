@@ -20,7 +20,7 @@ const membershipB = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f'
 const ze: MeResponse = {
   user: { id: '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'Zé Navalha', email: 'ze@exemplo.com', phone: '11987654321' },
   managedBarbershops: [{ id: shopA, name: 'Navalha' }],
-  memberships: [{ id: membershipB, barbershopId: shopB, barbershopName: 'Capital' }],
+  memberships: [{ id: membershipB, barbershopId: shopB, barbershopName: 'Capital', kind: 'fixed' }],
 }
 
 const address = {
