@@ -62,6 +62,7 @@ export async function bookAppointment(
     clientUserId: input.clientUserId,
     barberUserId: barber.userId,
     serviceId: input.serviceId,
+    bookedAt: ports.clock.now(),
   })
   if (!created.ok) return created
   const appointment = created.value
@@ -77,7 +78,15 @@ export async function bookAppointment(
     cancelUrl: `${input.webBaseUrl}/barbearias/${input.barbershopId}/pagina`,
   })
   if (!checkout.ok) {
-    await ports.appointments.transition({ appointmentId: appointment.id, from: 'pending', to: 'cancelled' })
+    // O pagamento online não abriu: cancelado pelo sistema, com 100% (spec 004, R2), e o horário volta a ficar livre.
+    await ports.appointments.cancel({
+      appointmentId: appointment.id,
+      from: 'pending',
+      cancelledAt: ports.clock.now(),
+      cancelledBy: 'system',
+      cancelledByUserId: null,
+      refundablePercentage: 100,
+    })
     return checkout
   }
   return ok({ ...appointment, barberName: barber.name, checkoutUrl: checkout.value.checkoutUrl })

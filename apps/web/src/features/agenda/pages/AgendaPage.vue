@@ -3,7 +3,9 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { formatWeekdayDay } from '@/lib/dates'
+import { useMe } from '@/features/conta/queries'
 import AppointmentCard from '../components/AppointmentCard.vue'
+import ClosuresSection from '../components/ClosuresSection.vue'
 import { groupByDay } from '../labels'
 import { useMyAppointments } from '../queries'
 
@@ -36,6 +38,9 @@ const visible = computed(() =>
 )
 const days = computed(() => groupByDay(visible.value, (appointment) => formatWeekdayDay(appointment.startsAt)))
 
+/** Spec 004, R13: quem tem vínculo de barbeiro pode fechar a agenda. */
+const { data: me } = useMe()
+
 function show(next: { view?: View; past?: boolean }) {
   const nextView = next.view ?? view.value
   const nextPast = next.past ?? past.value
@@ -54,6 +59,8 @@ function show(next: { view?: View; past?: boolean }) {
     <h1 class="font-display text-[2rem] font-extrabold leading-tight tracking-[-0.02em]">
       Agenda
     </h1>
+
+    <ClosuresSection :memberships="me?.memberships ?? []" />
 
     <ul
       class="flex gap-2"

@@ -31,6 +31,7 @@ const attending = (status: AppointmentStatus): MyAppointment => ({
   endsAt: '2026-11-30T13:30:00.000Z',
   priceCents: 5000,
   durationMinutes: 30,
+  proposal: null,
   paymentMethod: 'on_site',
   status,
 })
