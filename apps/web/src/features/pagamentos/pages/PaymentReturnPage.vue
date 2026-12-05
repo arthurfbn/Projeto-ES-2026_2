@@ -23,7 +23,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 const { data, isError } = useQuery({
   queryKey: [...scheduleQueryKey, 'payment-return'] as const,
-  queryFn: ({ signal }) => fetchMyAppointments(true, signal),
+  queryFn: ({ signal }) => fetchMyAppointments({ onlyClient: true }, signal),
   refetchInterval: (query) => {
     const current = query.state.data?.find((appointment) => appointment.id === appointmentId.value)
     const settled = current && current.status !== 'pending'

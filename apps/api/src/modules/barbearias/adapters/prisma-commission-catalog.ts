@@ -19,6 +19,31 @@ export function createPrismaCommissionCatalog(db: Db) {
     membershipOwner: (membershipId: string) =>
       db.barberMembership.findUnique({ where: { id: membershipId }, select: { barbershopId: true, userId: true } }),
 
+    async membershipsOfUser(userId: string) {
+      const rows = await db.barberMembership.findMany({
+        where: { userId },
+        select: { id: true, barbershopId: true, barbershop: { select: { name: true } } },
+        orderBy: { hiredAt: 'asc' },
+      })
+      return rows.map((row) => ({ id: row.id, barbershopId: row.barbershopId, barbershopName: row.barbershop.name }))
+    },
+
+    managedBarbershops: async (userId: string) =>
+      (
+        await db.barbershopManager.findMany({
+          where: { userId },
+          select: { barbershop: { select: { id: true, name: true } } },
+          orderBy: { barbershop: { name: 'asc' } },
+        })
+      ).map((row) => row.barbershop),
+
+    membershipsOfBarbershops: (barbershopIds: readonly string[]) =>
+      db.barberMembership.findMany({
+        where: { barbershopId: { in: [...barbershopIds] } },
+        select: { id: true, userId: true, barbershopId: true },
+        orderBy: { hiredAt: 'asc' },
+      }),
+
     async serviceNames({ barbershopId, serviceIds }: { barbershopId: string; serviceIds: readonly string[] }) {
       if (serviceIds.length === 0) return new Map<string, string>()
       const services = await db.service.findMany({

@@ -22,6 +22,12 @@ const isWriteConflict = (error: unknown) => {
 
 const CREATE_ATTEMPTS = 2
 
+/** Violação de UNIQUE (P2002 no Prisma, 23505 no Postgres). */
+const isUniqueViolation = (error: unknown) => {
+  const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error)
+  return text.includes('P2002') || text.includes('23505')
+}
+
 const recordFields = {
   id: true,
   barbershopId: true,
@@ -72,6 +78,35 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
         select: recordFields,
         orderBy: { startsAt: 'asc' },
       })
+    },
+
+    async listPastForUser({ userId, before, limit }) {
+      return db.appointment.findMany({
+        where: { startsAt: { lt: before }, OR: [{ clientUserId: userId }, { barberUserId: userId }] },
+        select: recordFields,
+        orderBy: { startsAt: 'desc' },
+        take: limit,
+      })
+    },
+
+    async createReview({ appointmentId, barbershopId, clientUserId, review }) {
+      try {
+        await db.review.create({ data: { appointmentId, barbershopId, clientUserId, ...review } })
+        return ok(review)
+      } catch (error) {
+        // UNIQUE(appointment_id): a mesma avaliação enviada duas vezes (ou ao mesmo tempo) grava uma só.
+        if (isUniqueViolation(error)) return fail('ALREADY_REVIEWED')
+        throw error
+      }
+    },
+
+    async reviewsFor(appointmentIds) {
+      if (appointmentIds.length === 0) return new Map()
+      const rows = await db.review.findMany({
+        where: { appointmentId: { in: [...appointmentIds] } },
+        select: { appointmentId: true, rating: true, comment: true },
+      })
+      return new Map(rows.map((row) => [row.appointmentId, { rating: row.rating, comment: row.comment }]))
     },
 
     async listForBarbershop({ barbershopId, from, to }) {
