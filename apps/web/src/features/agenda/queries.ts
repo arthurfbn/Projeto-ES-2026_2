@@ -2,8 +2,10 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { CompleteAppointmentRequest, CreateClosureRequest, ReviewRequest } from '@shavey/contracts'
 import {
+  answerProposal,
   cancelAppointment,
   changeAttendance,
+  changeSchedule,
   createClosure,
   fetchBarbershopSchedule,
   fetchCancellationPreview,
@@ -111,3 +113,23 @@ function useClosureMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
 
 export const useCreateClosure = () => useClosureMutation((input: CreateClosureRequest) => createClosure(input))
 export const useRemoveClosure = () => useClosureMutation((closureId: string) => removeClosure(closureId))
+
+/** Remarcar, propor, aceitar ou recusar mudam a Agenda, a agenda da barbearia e os horários livres. */
+function useScheduleChange<T>(mutationFn: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: scheduleQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['slots'] }),
+      ])
+    },
+  })
+}
+
+export const useChangeSchedule = (appointmentId: MaybeRefOrGetter<string>, mode: 'reschedule' | 'reschedule-proposal') =>
+  useScheduleChange((startsAt: string) => changeSchedule(toValue(appointmentId), mode, startsAt))
+
+export const useAnswerProposal = (appointmentId: MaybeRefOrGetter<string>) =>
+  useScheduleChange((accept: boolean) => answerProposal(toValue(appointmentId), accept))

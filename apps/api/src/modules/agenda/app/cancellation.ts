@@ -43,7 +43,7 @@ const byWhom: Record<CancellationActor, string> = {
   system: 'pelo sistema',
 }
 
-const saoPauloWhen = new Intl.DateTimeFormat('pt-BR', {
+export const saoPauloWhen = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
   weekday: 'short',
   day: '2-digit',

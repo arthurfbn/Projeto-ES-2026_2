@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { appointmentStatusSchema, paymentMethodSchema } from './appointments'
+import { periodSchema } from './reschedule'
 import { reviewSchema } from './reviews'
 
 /** Agenda (spec 003, R4, R12, R15; ADR-0022). Horários em ISO 8601 (UTC); a tela mostra em São Paulo. */
@@ -16,6 +17,8 @@ export const scheduleAppointmentSchema = z.object({
   durationMinutes: z.number().int(),
   paymentMethod: paymentMethodSchema,
   status: appointmentStatusSchema,
+  /** Proposta de remarcação do barbeiro ainda pendente (spec 004, R15). */
+  proposal: periodSchema.nullable(),
 })
 
 export const scheduleRoleSchema = z.enum(['client', 'barber'])
