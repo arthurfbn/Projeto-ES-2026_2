@@ -27,6 +27,7 @@ export const cancelAppointmentResponseSchema = z.object({
 export const cancellationErrorMessages = {
   APPOINTMENT_NOT_FOUND: 'Agendamento não encontrado.',
   INVALID_STATUS: 'Este agendamento não pode mais ser cancelado.',
+  ALREADY_STARTED: 'O horário já chegou: não dá mais para cancelar.',
 } as const
 
 export type CancellationActor = z.infer<typeof cancellationActorSchema>

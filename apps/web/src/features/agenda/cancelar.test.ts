@@ -26,8 +26,9 @@ const mine = (role: 'client' | 'barber'): MyAppointment => ({
   service: { id: '7c3d4e5f-6a7b-4c8d-8e9f-0a1b2c3d4e5f', name: 'Corte' },
   barber: { membershipId: '4f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c', name: 'Léo' },
   clientName: 'Zé',
-  startsAt: '2026-12-07T13:00:00.000Z',
-  endsAt: '2026-12-07T13:30:00.000Z',
+  // No futuro: o botão some depois do horário.
+  startsAt: '2099-12-07T13:00:00.000Z',
+  endsAt: '2099-12-07T13:30:00.000Z',
   priceCents: 5000,
   durationMinutes: 30,
   proposal: null,
@@ -75,6 +76,19 @@ describe('cancelar na Agenda (spec 004, R1–R4)', () => {
 
     await button(wrapper, 'Confirmar cancelamento')?.trigger('click')
     await waitUntil(() => calls.includes('cancel'))
+  })
+
+  it('depois do horário, não oferece cancelar', async () => {
+    api('client', { refundablePercentage: 100, refundableCents: 5000, retainedCents: 0, cancelledBy: 'client', paymentMethod: 'on_site' })
+    server.use(
+      http.get('*/api/me/appointments', () =>
+        HttpResponse.json({ appointments: [{ ...mine('client'), startsAt: '2020-12-07T13:00:00.000Z' }] }),
+      ),
+    )
+    const { wrapper } = await renderRoute('/agenda')
+    await waitUntil(() => wrapper.text().includes('Corte'))
+
+    expect(button(wrapper, 'Cancelar agendamento')).toBeUndefined()
   })
 
   it('cancelando com antecedência, diz que é sem custo', async () => {

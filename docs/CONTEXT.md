@@ -144,13 +144,14 @@ _Evitar_: transação, cobrança
 Valor extra pago ao barbeiro, separado do preço do serviço; não entra na base de comissão. Opcional: no **online**, o cliente informa antes de ir ao pagamento e o Stripe cobra preço + gorjeta; **no local**, é registrada ao concluir (ADR-0023).
 
 **Cancelamento** (Cancellation)
-Encerramento de um agendamento antes do atendimento, registrando quem cancelou e quando. Todo cancelamento gera um **aviso** aos gerentes da barbearia.
+Encerramento de um agendamento antes do horário marcado, registrando quem cancelou e quando. Todo cancelamento gera um **aviso** aos gerentes da barbearia e, se quem cancelou foi o barbeiro ou um gerente, também ao cliente.
 
 **Política de cancelamento** (CancellationPolicy)
 Percentual **recuperável** pelo cliente:
 | Cancelado por | Quando | Recuperável |
 |---|---|---|
-| Barbeiro, gerente ou expiração | qualquer momento | 100% |
+| Qualquer um, agendamento `pendente` (online não pago) | antes do horário | 100% (sem cobrança) |
+| Barbeiro, gerente ou expiração | antes do horário | 100% |
 | Cliente | ≥ 24h antes | 100% |
 | Cliente (agendamento feito com ≥ 24h de antecedência) | 24h–12h antes | 75% |
 | Cliente (idem) | 12h–6h antes | 50% |
@@ -216,7 +217,7 @@ Do barbeiro: faturamento gerado, comissão, gorjetas, margem, ticket médio, mé
 ### Avisos
 
 **Aviso** (Notice)
-Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
+Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia ou de um agendamento seu pela barbearia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
 _Evitar_: notificação, alerta
 
 **Assinatura** (Subscription) — fora do MVP
