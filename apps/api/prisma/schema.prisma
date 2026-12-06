@@ -645,6 +645,7 @@ model PaymentEvent {
 
 enum NoticeKind {
   appointment_cancelled
+  reschedule_proposed
   gig_invitation
 
   @@map("notice_kind")

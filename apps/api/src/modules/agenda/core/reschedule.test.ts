@@ -68,8 +68,18 @@ describe('proposta pendente (R15)', () => {
   const proposal = { startsAt: at('16:00'), endsAt: at('16:30') }
 
   it('CA11: cai sozinha quando chega o horário original', () => {
-    expect(proposalExpired({ startsAt: at('10:00'), now: at('09:59') })).toBe(false)
-    expect(proposalExpired({ startsAt: at('10:00'), now: at('10:00') })).toBe(true)
+    expect(proposalExpired({ startsAt: at('10:00'), proposal, now: at('09:59') })).toBe(false)
+    expect(proposalExpired({ startsAt: at('10:00'), proposal, now: at('10:00') })).toBe(true)
+  })
+
+  it('proposta para antes do original cai quando chega o horário proposto: não dá para aceitar um horário que já passou', () => {
+    const earlier = { startsAt: at('09:00'), endsAt: at('09:30') }
+    expect(proposalExpired({ startsAt: at('10:00'), proposal: earlier, now: at('08:59') })).toBe(false)
+    expect(proposalExpired({ startsAt: at('10:00'), proposal: earlier, now: at('09:00') })).toBe(true)
+    expect(planProposalAnswer({ ...base, now: at('09:30'), proposal: earlier, accept: true })).toEqual({
+      ok: false,
+      error: 'NO_PENDING_PROPOSAL',
+    })
   })
 
   it('CA11: aceitar move o agendamento para o horário proposto', () => {

@@ -117,6 +117,14 @@ describe('remarcação (spec 004, R14, R15)', () => {
     expect(posts[0]?.path).toBe('reschedule-proposal/accept')
   })
 
+  it('proposta para antes do horário atual: o prazo para responder é o horário proposto', async () => {
+    api(appointment('client', { startsAt: '2026-12-07T12:00:00.000Z', endsAt: '2026-12-07T12:30:00.000Z' }))
+    const wrapper = await render()
+    await waitUntil(() => wrapper.find('[data-testid="reschedule-proposal"]').exists())
+
+    expect(wrapper.get('[data-testid="reschedule-proposal"]').text()).toContain('Responda até seg 07/12 às 09:00')
+  })
+
   it('com proposta pendente, o barbeiro vê que está aguardando e não propõe outra', async () => {
     api(appointment('barber', { startsAt: '2026-12-07T19:00:00.000Z', endsAt: '2026-12-07T19:30:00.000Z' }))
     const wrapper = await render()

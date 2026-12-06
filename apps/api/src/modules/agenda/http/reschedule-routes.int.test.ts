@@ -3,7 +3,9 @@ import {
   appointmentResponseSchema,
   barbershopResponseSchema,
   cancellationPreviewResponseSchema,
+  createClosureResponseSchema,
   myAppointmentsResponseSchema,
+  noticeListResponseSchema,
   rescheduleResponseSchema,
   serviceResponseSchema,
   slotsResponseSchema,
@@ -140,20 +142,34 @@ describe('remarcação pelo cliente (spec 004, R14, R16)', () => {
       priceCents: 5000,
       durationMinutes: 30,
       status: 'confirmed',
-      rescheduledAt: new Date(at('08:50')),
+      // R16: a remarcação do próprio cliente não muda a base da antecedência.
+      rescheduledAt: null,
     })
   })
 
-  it('R16: depois de remarcar, a política conta a antecedência a partir da remarcação', async () => {
+  it('R16: remarcar para perto do horário e cancelar não melhora a faixa (base continua o agendamento)', async () => {
     const { ze, id } = await scenario()
-    // Agendado com 3 dias de antecedência: 2h antes recuperaria 25%.
+    // Agendado com 3 dias de antecedência e remarcado no mesmo dia para 15:00.
     await post(at('08:50'), ze, `/appointments/${id}/reschedule`, { startsAt: at('15:00') })
 
     const preview = cancellationPreviewResponseSchema.parse(
       (await call(await makeApp(at('13:00')), ze, 'GET', `/appointments/${id}/cancellation`)).json(),
     )
 
-    // Remarcado no mesmo dia (menos de 24h antes) e cancelando mais de 1h antes: 100%.
+    // 2h antes de um agendamento feito com mais de 24h de antecedência: 25%, não 100%.
+    expect(preview.cancellation.refundablePercentage).toBe(25)
+  })
+
+  it('R16: aceitar a proposta do barbeiro vira a nova base da antecedência', async () => {
+    const { leo, ze, id } = await scenario()
+    await post(at('20:00', '2026-12-06'), leo, `/appointments/${id}/reschedule-proposal`, { startsAt: at('16:00') })
+    await post(at('08:00'), ze, `/appointments/${id}/reschedule-proposal/accept`)
+
+    const preview = cancellationPreviewResponseSchema.parse(
+      (await call(await makeApp(at('13:00')), ze, 'GET', `/appointments/${id}/cancellation`)).json(),
+    )
+
+    // Aceito às 08:00 para 16:00 (menos de 24h) e cancelando 3h antes: 100%.
     expect(preview.cancellation.refundablePercentage).toBe(100)
   })
 
@@ -198,6 +214,45 @@ describe('proposta de remarcação do barbeiro (spec 004, R15)', () => {
     const accepted = await post(at('08:00'), ze, `/appointments/${id}/reschedule-proposal/accept`)
     expect(rescheduleResponseSchema.parse(accepted.json()).appointment).toMatchObject({ startsAt: utc('16:00'), proposal: null })
     expect(await freeStarts(at('08:01'))).toContain(utc('10:00'))
+  })
+
+  it('o cliente recebe um aviso da proposta, com o prazo para responder', async () => {
+    const { leo, ze, id } = await scenario()
+
+    await post(at('20:00', '2026-12-06'), leo, `/appointments/${id}/reschedule-proposal`, { startsAt: at('16:00') })
+
+    const notices = noticeListResponseSchema.parse((await call(await makeApp(at('20:01', '2026-12-06')), ze, 'GET', '/me/notices')).json())
+    expect(notices.unreadCount).toBe(1)
+    expect(notices.notices[0]).toMatchObject({ kind: 'reschedule_proposed', appointmentId: id })
+    expect(notices.notices[0]?.message).toMatch(/^Léo propôs mudar Corte na Navalha de .*10:00 para .*16:00\. Responda na Agenda até .*10:00\.$/)
+  })
+
+  it('proposta para antes do original cai quando chega o horário proposto', async () => {
+    const { leo, ze, id, freeStarts } = await scenario()
+    await post(at('20:00', '2026-12-06'), leo, `/appointments/${id}/reschedule-proposal`, { startsAt: at('09:00') })
+
+    const tooLate = await post(at('09:30'), ze, `/appointments/${id}/reschedule-proposal/accept`)
+
+    expect(tooLate.statusCode).toBe(409)
+    expect(tooLate.json()).toMatchObject({ error: 'NO_PENDING_PROPOSAL' })
+    await freeStarts(at('09:30'))
+    expect((await db.appointment.findUniqueOrThrow({ where: { id } })).proposedStartsAt).toBeNull()
+  })
+
+  it('fechar a agenda no horário proposto derruba a proposta; o agendamento fica no original', async () => {
+    const { leo, ze, id } = await scenario()
+    await post(at('20:00', '2026-12-06'), leo, `/appointments/${id}/reschedule-proposal`, { startsAt: at('16:00') })
+
+    const closed = await post(at('20:30', '2026-12-06'), leo, '/me/schedule-closures', { startsAt: at('15:00'), endsAt: at('18:00') })
+
+    expect(createClosureResponseSchema.parse(closed.json())).toMatchObject({ cancelledCount: 0 })
+    const accept = await post(at('08:00'), ze, `/appointments/${id}/reschedule-proposal/accept`)
+    expect(accept.json()).toMatchObject({ error: 'NO_PENDING_PROPOSAL' })
+    expect(await db.appointment.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'confirmed',
+      startsAt: new Date(at('10:00')),
+      proposedStartsAt: null,
+    })
   })
 
   it('CA11: recusar mantém 10:00 e libera 16:00', async () => {
