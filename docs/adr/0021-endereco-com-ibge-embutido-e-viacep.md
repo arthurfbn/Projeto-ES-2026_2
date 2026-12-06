@@ -11,7 +11,7 @@ A spec 001 deixava a busca por CEP fora de escopo, mas o #26 (issue #21) já pre
 - **Ordem do endereço:** CEP (preenche tudo, como no #26) ou UF → cidade → logradouro. Com UF e cidade escolhidas e 3+ letras, o logradouro sugere endereços do ViaCEP; escolher um preenche CEP (sobrepondo o que houver) e bairro. Sem escolher, bairro continua manual.
 - **CEP inexistente limpa o campo** (não fica valor inválido no formulário). Falha de rede do ViaCEP não limpa: só abre o preenchimento manual.
 - ViaCEP continua só no navegador, como ajuda de preenchimento; a API não depende dele para salvar.
-- O campo "rua" passa a se chamar **logradouro** também no código e no banco (`addressLine` / `address_line`), por expand/contract: a coluna nova entra e passa a ser usada agora; `street` sai num PR posterior.
+- O campo "rua" passa a se chamar **logradouro** também no código e no banco (`addressLine` / `address_line`), por expand/contract: a coluna nova entra e passa a ser usada agora (#29); `street` sai depois que ela estiver em produção (#31).
 
 ## Alternativas
 - API do IBGE em tempo real (web e API): sempre atual, mas o cadastro trava ou perde a validação se o IBGE cair, e a API ganharia mais um serviço externo (porta + adapter, ADR-0017).

@@ -165,7 +165,7 @@ async function seedPeopleAndShops(db: Db, passwordHash: string): Promise<boolean
     for (const shop of shops) {
       const managerId = userId(shop.manager)
       const barbershop = await tx.barbershop.create({
-        data: { name: shop.name, ...shop.address, street: shop.address.addressLine, city: 'São Paulo', state: 'SP' },
+        data: { name: shop.name, ...shop.address, city: 'São Paulo', state: 'SP' },
         select: { id: true },
       })
       await tx.barbershopManager.create({ data: { barbershopId: barbershop.id, userId: managerId } })

@@ -84,17 +84,20 @@ describe('POST /barbershops (R7, R8)', () => {
     expect(await db.barberMembership.count()).toBe(0)
   })
 
-  it('CA8 (spec 002, R8): o logradouro vai para address_line; no expand, street recebe o mesmo valor', async () => {
+  it('CA8 (spec 002, R8): o logradouro vai para address_line, a única coluna do endereço de rua', async () => {
     const app = await makeApp()
     const { token } = await signUp(app, 'ze@exemplo.com')
 
     const body = barbershopResponseSchema.parse((await createShop(app, token)).json())
 
     expect(body.barbershop.addressLine).toBe('Avenida Paulista')
-    expect(await db.barbershop.findUniqueOrThrow({ where: { id: body.barbershop.id } })).toMatchObject({
-      addressLine: 'Avenida Paulista',
-      street: 'Avenida Paulista',
-    })
+    const rows = await db.$queryRaw<{ address_line: string }[]>`
+      SELECT address_line FROM barbershops WHERE id = ${body.barbershop.id}::uuid`
+    expect(rows).toEqual([{ address_line: 'Avenida Paulista' }])
+    // Contract (#31): a coluna antiga saiu.
+    const street = await db.$queryRaw<unknown[]>`
+      SELECT 1 FROM information_schema.columns WHERE table_name = 'barbershops' AND column_name = 'street'`
+    expect(street).toEqual([])
   })
 
   it('CA5: com "eu também atendo", vira gerente e barbeiro com vínculo ativo aprovado por ele mesmo', async () => {
