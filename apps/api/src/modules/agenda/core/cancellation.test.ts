@@ -76,6 +76,22 @@ describe('planCancellation (R1)', () => {
     expect(planCancellation({ ...base, status: 'pending' }).ok).toBe(true)
   })
 
+  it('pendente (online ainda não pago) nunca foi confirmado: recupera 100%, sem cobrança, até em cima da hora', () => {
+    expect(planCancellation({ ...base, status: 'pending', now: before(0.5) })).toEqual({
+      ok: true,
+      value: { refundablePercentage: 100, refundableCents: 5000, retainedCents: 0 },
+    })
+  })
+
+  it.each(['client', 'barber', 'manager'] as const)('depois de chegado o horário, %s não cancela mais', (cancelledBy) => {
+    for (const hours of [0, -2]) {
+      expect(planCancellation({ ...base, cancelledBy, status: 'confirmed', now: before(hours) })).toEqual({
+        ok: false,
+        error: 'ALREADY_STARTED',
+      })
+    }
+  })
+
   it.each(['in_progress', 'completed', 'cancelled', 'no_show'] as const)('não cancela %s', (status) => {
     expect(planCancellation({ ...base, status })).toEqual({ ok: false, error: 'INVALID_STATUS' })
   })

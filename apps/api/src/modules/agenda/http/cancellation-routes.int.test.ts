@@ -225,7 +225,23 @@ describe('cancelamento (spec 004, R1–R5)', () => {
 
     expect((await call(await makeApp(at('12:00')), leo, 'POST', '/me/notices/read')).statusCode).toBe(204)
     expect((await notices(leo)).unreadCount).toBe(0)
-    expect((await notices(ze)).notices).toEqual([])
+    // O cliente é avisado quando quem cancela é a barbearia (a Ana cancelou um), não quando é ele.
+    const forZe = await notices(ze)
+    expect(forZe.notices.map((notice) => notice.appointmentId)).toEqual([byAna])
+    expect(forZe.notices[0]?.message).toMatch(/^Cancelado pela gerência: Corte com Léo na Navalha/)
+  })
+
+  it('depois do horário não se cancela: 409, e o agendamento continua como estava', async () => {
+    const { leo, book } = await scenario()
+    const id = await book('10:00', at('10:00', '2026-12-04'))
+
+    const response = await cancelAt(at('10:00'), leo, id)
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json()).toMatchObject({ error: 'ALREADY_STARTED' })
+    expect((await previewAt(at('11:00'), leo, id)).statusCode).toBe(409)
+    expect((await db.appointment.findUniqueOrThrow({ where: { id } })).status).toBe('confirmed')
+    expect(settled).toEqual([])
   })
 
   it('outro cliente recebe 404; cancelar de novo dá 409; nada muda', async () => {

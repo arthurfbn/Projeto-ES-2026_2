@@ -28,7 +28,7 @@ async function resolve(
 export async function previewCancellation(
   ports: AgendaPorts,
   actor: Actor,
-): Promise<Result<CancellationPreview, NotFound | 'INVALID_STATUS'>> {
+): Promise<Result<CancellationPreview, NotFound | 'INVALID_STATUS' | 'ALREADY_STARTED'>> {
   const found = await resolve(ports, actor)
   if (!found) return fail('APPOINTMENT_NOT_FOUND')
   const plan = planCancellation({ ...found.appointment, now: ports.clock.now(), cancelledBy: found.cancelledBy })
@@ -54,12 +54,13 @@ const saoPauloWhen = new Intl.DateTimeFormat('pt-BR', {
 
 /**
  * R1–R5: cancela (só se ainda pendente ou confirmado), acerta o dinheiro pela porta de pagamentos
- * (R6, R7; #64) e avisa os gerentes da barbearia (R5), menos quem cancelou.
+ * (R6, R7; #64) e avisa os gerentes da barbearia (R5), menos quem cancelou. Quando quem cancela é o
+ * barbeiro ou um gerente, o cliente também é avisado.
  */
 export async function cancelAppointment(
   ports: AgendaPorts,
   actor: Actor,
-): Promise<Result<CancellationPreview, NotFound | 'INVALID_STATUS'>> {
+): Promise<Result<CancellationPreview, NotFound | 'INVALID_STATUS' | 'ALREADY_STARTED'>> {
   const found = await resolve(ports, actor)
   if (!found) return fail('APPOINTMENT_NOT_FOUND')
   const { appointment, cancelledBy } = found
@@ -96,18 +97,25 @@ export async function cancelAppointment(
 
   const [labeled] = await withLabels(ports, [appointment])
   const managers = (await ports.catalog.managerIds(appointment.barbershopId)).filter((id) => id !== actor.userId)
-  const message =
-    `Cancelado ${byWhom[cancelledBy]}: ${labeled?.serviceName ?? 'agendamento'} de ${labeled?.clientName ?? 'cliente'} ` +
-    `com ${labeled?.barberName ?? 'barbeiro'} na ${labeled?.barbershopName ?? 'barbearia'}, ${saoPauloWhen.format(appointment.startsAt)}.`
-  await ports.notices.publish(
-    managers.map((userId) => ({
-      userId,
-      kind: 'appointment_cancelled' as const,
-      message,
-      barbershopId: appointment.barbershopId,
-      appointmentId: appointment.id,
-    })),
-  )
+  const service = labeled?.serviceName ?? 'agendamento'
+  const where =
+    `com ${labeled?.barberName ?? 'barbeiro'} na ${labeled?.barbershopName ?? 'barbearia'}, ` +
+    `${saoPauloWhen.format(appointment.startsAt)}.`
+  const noticeFor = (userId: string, subject: string) => ({
+    userId,
+    kind: 'appointment_cancelled' as const,
+    message: `Cancelado ${byWhom[cancelledBy]}: ${subject} ${where}`,
+    barbershopId: appointment.barbershopId,
+    appointmentId: appointment.id,
+  })
+  const warnClient = cancelledBy !== 'client' && appointment.clientUserId !== actor.userId
+  await ports.notices.publish([
+    ...managers
+      // O cliente que também é gerente recebe só o aviso de cliente.
+      .filter((userId) => !(warnClient && userId === appointment.clientUserId))
+      .map((userId) => noticeFor(userId, `${service} de ${labeled?.clientName ?? 'cliente'}`)),
+    ...(warnClient ? [noticeFor(appointment.clientUserId, service)] : []),
+  ])
 
   return ok({ ...plan.value, cancelledBy, paymentMethod: appointment.paymentMethod })
 }

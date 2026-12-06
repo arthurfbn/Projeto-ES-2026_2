@@ -47,7 +47,11 @@ export type CancellationPlan = {
   retainedCents: number
 }
 
-/** R1: só pendente ou confirmado é cancelado; devolve o percentual e os valores pela política. */
+/**
+ * R1: só pendente ou confirmado, e só antes do horário (depois dele, o caminho é concluir ou marcar
+ * não compareceu). Devolve o percentual e os valores pela política. Pendente (online ainda não pago)
+ * nunca foi confirmado: recupera 100% e não gera cobrança.
+ */
 export function planCancellation(input: {
   status: AppointmentStatus
   startsAt: Date
@@ -55,10 +59,11 @@ export function planCancellation(input: {
   now: Date
   cancelledBy: CancellationActor
   priceCents: number
-}): Result<CancellationPlan, 'INVALID_STATUS'> {
+}): Result<CancellationPlan, 'INVALID_STATUS' | 'ALREADY_STARTED'> {
   if (input.status !== 'pending' && input.status !== 'confirmed') return fail('INVALID_STATUS')
+  if (input.now.getTime() >= input.startsAt.getTime()) return fail('ALREADY_STARTED')
 
-  const percentage = refundablePercentage({ ...input, cancelledAt: input.now })
+  const percentage = input.status === 'pending' ? 100 : refundablePercentage({ ...input, cancelledAt: input.now })
   const refundableCents = Math.floor((input.priceCents * percentage) / 100)
   return ok({ refundablePercentage: percentage, refundableCents, retainedCents: input.priceCents - refundableCents })
 }
