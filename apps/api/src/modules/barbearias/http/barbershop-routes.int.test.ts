@@ -45,7 +45,7 @@ async function signUp(app: App, email: string) {
 const validShop: CreateBarbershopRequest = {
   name: 'Barbearia do Zé',
   cep: '01310-100',
-  street: 'Avenida Paulista',
+  addressLine: 'Avenida Paulista',
   number: '1578',
   neighborhood: 'Bela Vista',
   city: 'São Paulo',
@@ -82,6 +82,19 @@ describe('POST /barbershops (R7, R8)', () => {
 
     expect(await db.barbershopManager.count({ where: { userId, barbershopId: body.barbershop.id } })).toBe(1)
     expect(await db.barberMembership.count()).toBe(0)
+  })
+
+  it('CA8 (spec 002, R8): o logradouro vai para address_line; no expand, street recebe o mesmo valor', async () => {
+    const app = await makeApp()
+    const { token } = await signUp(app, 'ze@exemplo.com')
+
+    const body = barbershopResponseSchema.parse((await createShop(app, token)).json())
+
+    expect(body.barbershop.addressLine).toBe('Avenida Paulista')
+    expect(await db.barbershop.findUniqueOrThrow({ where: { id: body.barbershop.id } })).toMatchObject({
+      addressLine: 'Avenida Paulista',
+      street: 'Avenida Paulista',
+    })
   })
 
   it('CA5: com "eu também atendo", vira gerente e barbeiro com vínculo ativo aprovado por ele mesmo', async () => {

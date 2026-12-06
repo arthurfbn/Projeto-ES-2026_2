@@ -83,7 +83,7 @@ async function navalha(app: App) {
   const created = await call(app, leoToken, 'POST', '/barbershops', {
     name: 'Navalha',
     cep: '01310100',
-    street: 'Avenida Paulista',
+    addressLine: 'Avenida Paulista',
     number: '1578',
     neighborhood: 'Bela Vista',
     city: 'São Paulo',
@@ -347,7 +347,7 @@ describe('autorização (skill seguranca-authz)', () => {
     await call(app, other, 'POST', '/barbershops', {
       name: 'Outra',
       cep: '01310100',
-      street: 'Rua A',
+      addressLine: 'Rua A',
       number: '1',
       neighborhood: 'Centro',
       city: 'São Paulo',

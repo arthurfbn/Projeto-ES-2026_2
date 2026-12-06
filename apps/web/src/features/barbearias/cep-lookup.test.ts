@@ -26,7 +26,7 @@ describe('lookupCep (ViaCEP)', () => {
 
     expect(await lookupCep('01310100')).toEqual({
       kind: 'found',
-      address: { street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
+      address: { addressLine: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
     })
     expect(asked).toBe('01310100')
   })
@@ -37,7 +37,7 @@ describe('lookupCep (ViaCEP)', () => {
     )
     expect(await lookupCep('13300000')).toEqual({
       kind: 'found',
-      address: { street: '', neighborhood: '', city: 'Itu', state: 'SP' },
+      address: { addressLine: '', neighborhood: '', city: 'Itu', state: 'SP' },
     })
   })
 

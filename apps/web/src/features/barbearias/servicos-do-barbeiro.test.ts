@@ -25,7 +25,7 @@ const shop: BarbershopResponse = {
     id: shopId,
     name: 'Barbearia do Zé',
     cep: '01310100',
-    street: 'Avenida Paulista',
+    addressLine: 'Avenida Paulista',
     number: '1578',
     complement: null,
     neighborhood: 'Bela Vista',

@@ -78,7 +78,7 @@ const monday = (startHour: number, endHour: number) => ({
 const newShop = (name: string, alsoBarber: boolean) => ({
   name,
   cep: '01310100',
-  street: 'Avenida Paulista',
+  addressLine: 'Avenida Paulista',
   number: '1578',
   neighborhood: 'Bela Vista',
   city: 'São Paulo',

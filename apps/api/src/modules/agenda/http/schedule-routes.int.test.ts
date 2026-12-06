@@ -77,7 +77,7 @@ async function shopWithBarber(app: App, manager: Person, name: string, service: 
   const created = await call(app, managerToken, 'POST', '/barbershops', {
     name,
     cep: '01310100',
-    street: 'Avenida Paulista',
+    addressLine: 'Avenida Paulista',
     number: '1578',
     neighborhood: 'Bela Vista',
     city: 'São Paulo',

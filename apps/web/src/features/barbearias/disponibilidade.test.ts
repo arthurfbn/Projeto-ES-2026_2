@@ -28,7 +28,7 @@ function ownMembership(change: Partial<OwnMembershipResponse['membership']> = {}
         id: '0b6f6a52-6a8e-4f7e-9d43-2a3c1b0d9e11',
         name: 'Barbearia do Zé',
         cep: '01310100',
-        street: 'Avenida Paulista',
+        addressLine: 'Avenida Paulista',
         number: '1578',
         complement: null,
         neighborhood: 'Bela Vista',

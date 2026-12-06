@@ -5,7 +5,7 @@ const barbershopFields = {
   id: true,
   name: true,
   cep: true,
-  street: true,
+  addressLine: true,
   number: true,
   complement: true,
   neighborhood: true,
@@ -22,7 +22,8 @@ export function createPrismaBarbershopRepository(db: Db): BarbershopRepository {
 
     create(barbershop, plan) {
       return db.$transaction(async (tx) => {
-        const created = await tx.barbershop.create({ data: barbershop, select: barbershopFields })
+        // Expand (#29): grava também a coluna antiga `street`, até o contract da #31.
+        const created = await tx.barbershop.create({ data: { ...barbershop, street: barbershop.addressLine }, select: barbershopFields })
         await tx.barbershopManager.create({ data: { barbershopId: created.id, userId: plan.managerUserId } })
         if (plan.membership) {
           const { barberUserId, ...membership } = plan.membership

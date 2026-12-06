@@ -56,7 +56,7 @@ async function createShop(app: App, token: string) {
     payload: {
       name: 'Barbearia do Zé',
       cep: '01310100',
-      street: 'Avenida Paulista',
+      addressLine: 'Avenida Paulista',
       number: '1578',
       neighborhood: 'Bela Vista',
       city: 'São Paulo',

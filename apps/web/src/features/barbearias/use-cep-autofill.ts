@@ -4,7 +4,7 @@ import { lookupCep, type CepAddress } from './cep-lookup'
 export type AddressField = keyof CepAddress
 type AddressForm = { cep: string } & CepAddress
 
-const ADDRESS_FIELDS: readonly AddressField[] = ['street', 'neighborhood', 'city', 'state']
+const ADDRESS_FIELDS: readonly AddressField[] = ['addressLine', 'neighborhood', 'city', 'state']
 
 export type CepLookupStatus = 'idle' | 'loading' | 'found' | 'not_found' | 'failed'
 

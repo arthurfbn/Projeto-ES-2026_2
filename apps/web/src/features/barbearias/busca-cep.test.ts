@@ -56,7 +56,7 @@ async function typeCep(wrapper: Wrapper, cep: string) {
   await settle()
 }
 
-const addressFields = ['Rua', 'Bairro', 'Cidade', 'UF']
+const addressFields = ['Logradouro', 'Bairro', 'Cidade', 'UF']
 
 describe('busca de endereço pelo CEP (ViaCEP)', () => {
   it('CA1 e CA2: CEP válido preenche e trava rua, bairro, cidade e UF; número e complemento seguem livres', async () => {
@@ -64,7 +64,7 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     const { wrapper } = await renderRoute('/barbearias/nova')
 
     await typeCep(wrapper, '01310100')
-    await waitUntil(() => value(wrapper, 'Rua') === 'Avenida Paulista')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Avenida Paulista')
 
     expect(value(wrapper, 'Bairro')).toBe('Bela Vista')
     expect(value(wrapper, 'Cidade')).toBe('São Paulo')
@@ -87,14 +87,14 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
 
     await input(wrapper, 'Nome da barbearia').setValue('Barbearia do Zé')
     await typeCep(wrapper, '01310100')
-    await waitUntil(() => value(wrapper, 'Rua') === 'Avenida Paulista')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Avenida Paulista')
     await input(wrapper, 'Número').setValue('1578')
     await wrapper.get('form').trigger('submit')
     await waitUntil(() => sent !== undefined)
 
     expect(sent).toMatchObject({
       cep: '01310-100',
-      street: 'Avenida Paulista',
+      addressLine: 'Avenida Paulista',
       number: '1578',
       neighborhood: 'Bela Vista',
       city: 'São Paulo',
@@ -109,14 +109,14 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     await typeCep(wrapper, '13300000')
     await waitUntil(() => value(wrapper, 'Cidade') === 'Itu')
 
-    expect(isReadonly(wrapper, 'Rua')).toBe(false)
+    expect(isReadonly(wrapper, 'Logradouro')).toBe(false)
     expect(isReadonly(wrapper, 'Bairro')).toBe(false)
     expect(isReadonly(wrapper, 'Cidade')).toBe(true)
     expect(isReadonly(wrapper, 'UF')).toBe(true)
 
     await wrapper.get('form').trigger('submit')
     await settle()
-    expect(wrapper.text()).toContain('Informe a rua.')
+    expect(wrapper.text()).toContain('Informe o logradouro.')
     expect(wrapper.text()).toContain('Informe o bairro.')
   })
 
@@ -138,15 +138,15 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     await waitUntil(() => wrapper.text().includes('Não foi possível buscar o CEP agora. Preencha o endereço abaixo.'))
 
     for (const label of addressFields) expect(isReadonly(wrapper, label)).toBe(false)
-    await input(wrapper, 'Rua').setValue('Avenida Paulista')
-    expect(value(wrapper, 'Rua')).toBe('Avenida Paulista')
+    await input(wrapper, 'Logradouro').setValue('Avenida Paulista')
+    expect(value(wrapper, 'Logradouro')).toBe('Avenida Paulista')
   })
 
   it('CA5: trocar o CEP limpa e destrava o que veio do ViaCEP e busca de novo', async () => {
     const asked = viaCepApi()
     const { wrapper } = await renderRoute('/barbearias/nova')
     await typeCep(wrapper, '01310100')
-    await waitUntil(() => value(wrapper, 'Rua') === 'Avenida Paulista')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Avenida Paulista')
 
     // Apagando um dígito: endereço automático sai, campos voltam a ser editáveis.
     await typeCep(wrapper, '0131010')
@@ -156,7 +156,7 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     }
 
     await typeCep(wrapper, '20040002')
-    await waitUntil(() => value(wrapper, 'Rua') === 'Rua da Assembleia')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Rua da Assembleia')
     expect(value(wrapper, 'UF')).toBe('RJ')
     expect(asked).toEqual(['01310100', '20040002'])
   })
@@ -166,12 +166,12 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     const { wrapper } = await renderRoute('/barbearias/nova')
     await typeCep(wrapper, '13300000')
     await waitUntil(() => value(wrapper, 'Cidade') === 'Itu')
-    await input(wrapper, 'Rua').setValue('Rua Paula Souza')
+    await input(wrapper, 'Logradouro').setValue('Rua Paula Souza')
     await input(wrapper, 'Número').setValue('10')
 
     await typeCep(wrapper, '1330000')
 
-    expect(value(wrapper, 'Rua')).toBe('Rua Paula Souza')
+    expect(value(wrapper, 'Logradouro')).toBe('Rua Paula Souza')
     expect(value(wrapper, 'Número')).toBe('10')
     expect(value(wrapper, 'Cidade')).toBe('')
   })
@@ -197,7 +197,7 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     expect(wrapper.text()).toContain('Buscando endereço…')
 
     release()
-    await waitUntil(() => value(wrapper, 'Rua') === 'Avenida Paulista')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Avenida Paulista')
     expect(input(wrapper, 'CEP').attributes('aria-busy')).toBeUndefined()
     expect(asked).toEqual(['01310100'])
     await delay(0)

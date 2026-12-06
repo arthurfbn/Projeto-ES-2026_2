@@ -151,7 +151,7 @@ describe('agenda da barbearia na Gestão (R15)', () => {
           barbershop: {
             ...navalha,
             cep: '01310100',
-            street: 'Avenida Paulista',
+            addressLine: 'Avenida Paulista',
             number: '1578',
             complement: null,
             neighborhood: 'Bela Vista',

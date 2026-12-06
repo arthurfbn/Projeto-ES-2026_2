@@ -5,7 +5,7 @@ import { BRAZILIAN_STATES, createBarbershopRequestSchema } from './barbershops'
 const valid = {
   name: ' Barbearia do Zé ',
   cep: '01310-100',
-  street: 'Avenida Paulista',
+  addressLine: 'Avenida Paulista',
   number: '1578',
   complement: '',
   neighborhood: 'Bela Vista',
@@ -59,7 +59,7 @@ describe('createBarbershopRequestSchema (R7)', () => {
     }
   })
 
-  it.each(['name', 'street', 'number', 'neighborhood', 'city'])('exige %s preenchido', (field) => {
+  it.each(['name', 'addressLine', 'number', 'neighborhood', 'city'])('exige %s preenchido', (field) => {
     expect(errorsOf({ ...valid, [field]: '   ' })).toHaveProperty(field)
   })
 

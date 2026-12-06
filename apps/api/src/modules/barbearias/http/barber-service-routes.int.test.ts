@@ -56,7 +56,7 @@ async function shopWithCorte(app: App, email = 'ze@exemplo.com') {
   const created = await call(app, token, 'POST', '/barbershops', {
     name: 'Barbearia do Zé',
     cep: '01310100',
-    street: 'Avenida Paulista',
+    addressLine: 'Avenida Paulista',
     number: '1578',
     neighborhood: 'Bela Vista',
     city: 'São Paulo',

@@ -21,7 +21,7 @@ type Window = { weekdays: number[]; start: number; end: number }
 
 type DemoShop = {
   name: string
-  address: { cep: string; street: string; number: string; neighborhood: string }
+  address: { cep: string; addressLine: string; number: string; neighborhood: string }
   manager: string
   services: { name: string; priceCents: number; durationMinutes: number }[]
   barbers: {
@@ -64,7 +64,7 @@ const weekdays = [1, 2, 3, 4, 5, 6]
 const shops: DemoShop[] = [
   {
     name: 'Barbearia Navalha',
-    address: { cep: '01327000', street: 'Rua Treze de Maio', number: '500', neighborhood: 'Bela Vista' },
+    address: { cep: '01327000', addressLine: 'Rua Treze de Maio', number: '500', neighborhood: 'Bela Vista' },
     manager: 'joao.souza',
     services: [
       { name: 'Corte', priceCents: 4500, durationMinutes: 30 },
@@ -80,7 +80,7 @@ const shops: DemoShop[] = [
   },
   {
     name: 'Barbearia Capital',
-    address: { cep: '01302001', street: 'Rua da Consolação', number: '2100', neighborhood: 'Consolação' },
+    address: { cep: '01302001', addressLine: 'Rua da Consolação', number: '2100', neighborhood: 'Consolação' },
     manager: 'pedro.ribeiro',
     services: [
       { name: 'corte', priceCents: 4000, durationMinutes: 30 },
@@ -100,7 +100,7 @@ const shops: DemoShop[] = [
   },
   {
     name: 'Barbearia Lâmina',
-    address: { cep: '05422001', street: 'Rua dos Pinheiros', number: '800', neighborhood: 'Pinheiros' },
+    address: { cep: '05422001', addressLine: 'Rua dos Pinheiros', number: '800', neighborhood: 'Pinheiros' },
     manager: 'lucas.alves',
     services: [
       { name: 'Corte', priceCents: 5500, durationMinutes: 45 },
@@ -115,7 +115,7 @@ const shops: DemoShop[] = [
   },
   {
     name: 'Barbearia Tesoura',
-    address: { cep: '04028000', street: 'Avenida Ibirapuera', number: '2500', neighborhood: 'Moema' },
+    address: { cep: '04028000', addressLine: 'Avenida Ibirapuera', number: '2500', neighborhood: 'Moema' },
     manager: 'mateus.moraes',
     services: [
       { name: 'Corte', priceCents: 3500, durationMinutes: 30 },
@@ -165,7 +165,7 @@ async function seedPeopleAndShops(db: Db, passwordHash: string): Promise<boolean
     for (const shop of shops) {
       const managerId = userId(shop.manager)
       const barbershop = await tx.barbershop.create({
-        data: { name: shop.name, ...shop.address, city: 'São Paulo', state: 'SP' },
+        data: { name: shop.name, ...shop.address, street: shop.address.addressLine, city: 'São Paulo', state: 'SP' },
         select: { id: true },
       })
       await tx.barbershopManager.create({ data: { barbershopId: barbershop.id, userId: managerId } })

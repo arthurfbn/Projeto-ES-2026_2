@@ -66,7 +66,11 @@ model Barbershop {
   name         String
   /// Só os 8 dígitos.
   cep          String
+  /// Expand/contract (#29, ADR-0021): sem uso desde o `address_line`; a API ainda grava a mesma
+  /// coisa aqui para um rollback não quebrar. Sai na #31.
   street       String
+  /// Logradouro (rua, avenida, travessa...).
+  addressLine  String   @map("address_line")
   number       String
   complement   String?
   neighborhood String

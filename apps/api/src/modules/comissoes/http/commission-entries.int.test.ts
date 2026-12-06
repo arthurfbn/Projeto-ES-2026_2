@@ -91,7 +91,7 @@ const membershipIdOf = async (barbershopId: string, email: string) =>
 const newShop = (name: string, alsoBarber: boolean) => ({
   name,
   cep: '01310100',
-  street: 'Avenida Paulista',
+  addressLine: 'Avenida Paulista',
   number: '1578',
   neighborhood: 'Bela Vista',
   city: 'São Paulo',

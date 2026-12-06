@@ -83,7 +83,7 @@ const shiftLines = computed(() => summarizeWindows(membership.value?.shift ?? []
         </h1>
         <address class="flex flex-col gap-0.5 not-italic text-muted-foreground">
           <span>
-            {{ membership.barbershop.street }}, {{ membership.barbershop.number
+            {{ membership.barbershop.addressLine }}, {{ membership.barbershop.number
             }}<template v-if="membership.barbershop.complement"> · {{ membership.barbershop.complement }}</template>
           </span>
           <span>

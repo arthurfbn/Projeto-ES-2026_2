@@ -20,7 +20,7 @@ export type BarbershopRecord = {
   id: string
   name: string
   cep: string
-  street: string
+  addressLine: string
   number: string
   complement: string | null
   neighborhood: string

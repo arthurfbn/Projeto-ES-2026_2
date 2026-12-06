@@ -76,7 +76,7 @@ async function scenario() {
     (await call(app, leo, 'POST', '/barbershops', {
       name: 'Navalha',
       cep: '01310100',
-      street: 'Avenida Paulista',
+      addressLine: 'Avenida Paulista',
       number: '1578',
       neighborhood: 'Bela Vista',
       city: 'São Paulo',

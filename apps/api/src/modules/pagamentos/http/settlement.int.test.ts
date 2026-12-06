@@ -150,7 +150,7 @@ async function scenario() {
     (await call(app, leo, 'POST', '/barbershops', {
       name: 'Navalha',
       cep: '01310100',
-      street: 'Avenida Paulista',
+      addressLine: 'Avenida Paulista',
       number: '1578',
       neighborhood: 'Bela Vista',
       city: 'São Paulo',
@@ -434,7 +434,7 @@ describe('bloqueio manual (spec 004, R10, R11)', () => {
       (await call(setup, ctx.ana, 'POST', '/barbershops', {
         name: 'Capital',
         cep: '01310100',
-        street: 'Avenida Paulista',
+        addressLine: 'Avenida Paulista',
         number: '900',
         neighborhood: 'Bela Vista',
         city: 'São Paulo',

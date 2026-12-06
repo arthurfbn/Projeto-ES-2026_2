@@ -29,7 +29,7 @@ const page: BarbershopPageResponse = {
     id: shopId,
     name: 'Navalha',
     cep: '01327000',
-    street: 'Rua Treze de Maio',
+    addressLine: 'Rua Treze de Maio',
     number: '500',
     complement: null,
     neighborhood: 'Bela Vista',

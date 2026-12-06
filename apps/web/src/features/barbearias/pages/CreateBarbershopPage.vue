@@ -16,7 +16,7 @@ const alsoBarberId = useId()
 const form = reactive({
   name: '',
   cep: '',
-  street: '',
+  addressLine: '',
   number: '',
   complement: '',
   neighborhood: '',
@@ -83,12 +83,12 @@ async function submit() {
           @blur="clearIfValid('cep', form.cep)"
         />
         <TextField
-          v-model="form.street"
-          :readonly="cep.isLocked('street')"
-          label="Rua"
+          v-model="form.addressLine"
+          :readonly="cep.isLocked('addressLine')"
+          label="Logradouro"
           autocomplete="address-line1"
-          :error="errors.fields.street"
-          @blur="clearIfValid('street', form.street)"
+          :error="errors.fields.addressLine"
+          @blur="clearIfValid('addressLine', form.addressLine)"
         />
         <div class="grid grid-cols-2 gap-4">
           <TextField

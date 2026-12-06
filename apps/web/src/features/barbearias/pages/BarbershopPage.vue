@@ -84,7 +84,7 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.s
         </h1>
         <address class="flex flex-col gap-0.5 not-italic text-muted-foreground">
           <span>
-            {{ data.barbershop.street }}, {{ data.barbershop.number
+            {{ data.barbershop.addressLine }}, {{ data.barbershop.number
             }}<template v-if="data.barbershop.complement"> · {{ data.barbershop.complement }}</template>
           </span>
           <span>{{ data.barbershop.neighborhood }} · {{ data.barbershop.city }}/{{ data.barbershop.state }}</span>

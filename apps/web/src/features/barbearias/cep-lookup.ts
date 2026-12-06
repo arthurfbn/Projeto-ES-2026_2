@@ -5,7 +5,7 @@ import { z } from 'zod'
  * É só ajuda de preenchimento: a API valida o endereço do mesmo jeito (createBarbershopRequestSchema).
  */
 
-export type CepAddress = { street: string; neighborhood: string; city: string; state: string }
+export type CepAddress = { addressLine: string; neighborhood: string; city: string; state: string }
 export type CepLookupResult = { kind: 'found'; address: CepAddress } | { kind: 'not_found' }
 
 const VIACEP_URL = 'https://viacep.com.br/ws'
@@ -47,7 +47,7 @@ export async function lookupCep(
     const { logradouro, bairro, localidade, uf } = addressSchema.parse(body)
     return {
       kind: 'found',
-      address: { street: logradouro.trim(), neighborhood: bairro.trim(), city: localidade.trim(), state: uf.trim() },
+      address: { addressLine: logradouro.trim(), neighborhood: bairro.trim(), city: localidade.trim(), state: uf.trim() },
     }
   } finally {
     clearTimeout(timer)

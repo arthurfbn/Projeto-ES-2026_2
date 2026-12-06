@@ -105,7 +105,7 @@ async function navalha(app: App) {
   const shop = await call(app, leoToken, 'POST', '/barbershops', {
     name: 'Navalha',
     cep: '01310100',
-    street: 'Avenida Paulista',
+    addressLine: 'Avenida Paulista',
     number: '1578',
     neighborhood: 'Bela Vista',
     city: 'São Paulo',

@@ -36,7 +36,7 @@ export const createBarbershopRequestSchema = z
   .object({
     name: requiredText('Informe o nome da barbearia.', 100),
     cep: cepSchema,
-    street: requiredText('Informe a rua.', 200),
+    addressLine: requiredText('Informe o logradouro.', 200),
     number: requiredText('Informe o número.', 20),
     complement: z
       .string()
@@ -56,7 +56,7 @@ export const barbershopSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   cep: z.string(),
-  street: z.string(),
+  addressLine: z.string(),
   number: z.string(),
   complement: z.string().nullable(),
   neighborhood: z.string(),

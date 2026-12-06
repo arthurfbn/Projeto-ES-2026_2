@@ -30,7 +30,7 @@ function shopResponse(roles: BarbershopResponse['roles']): BarbershopResponse {
       id: shopId,
       name: 'Barbearia do Zé',
       cep: '01310100',
-      street: 'Avenida Paulista',
+      addressLine: 'Avenida Paulista',
       number: '1578',
       complement: null,
       neighborhood: 'Bela Vista',
@@ -64,7 +64,7 @@ async function fill(wrapper: Wrapper, values: Record<string, string>) {
 const validShop = {
   'Nome da barbearia': 'Barbearia do Zé',
   CEP: '01310100',
-  Rua: 'Avenida Paulista',
+  Logradouro: 'Avenida Paulista',
   Número: '1578',
   Bairro: 'Bela Vista',
   Cidade: 'São Paulo',
