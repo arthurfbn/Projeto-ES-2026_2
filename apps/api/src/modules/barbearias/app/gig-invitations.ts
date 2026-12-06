@@ -152,16 +152,30 @@ export async function acceptGigInvitation(
     return plan
   }
 
-  for (const closure of plan.value.closures) {
-    await gig.schedule.close({ userId: input.userId, ...closure })
-  }
+  // Primeiro o aceite, numa transação que já corta a disponibilidade das outras barbearias naquela
+  // data: se ele falhar (duplo clique, duas abas, sobreposição), nada foi fechado nem cancelado.
   const accepted = await ports.invitations.acceptGig(plan.value)
   if (!accepted.ok) return accepted
-  await gig.commissions.activateForDay({
-    barbershopId: invitation.barbershopId,
-    ruleId: plan.value.activation.ruleId,
-    membershipId: accepted.value.membershipId,
-    date: plan.value.activation.date,
-  })
+
+  // Depois, o que mora em outros módulos e não entra na transação. O aceite já vale: uma falha vai
+  // para o relatório de erros, para ser tratada à mão, em vez de desfazer a diária.
+  for (const closure of plan.value.closures) {
+    try {
+      await gig.schedule.close({ userId: input.userId, ...closure })
+    } catch (error) {
+      gig.errors.capture(error, { step: 'gig_conflict_closure', invitationId: invitation.id, barbershopId: closure.barbershopId })
+    }
+  }
+  try {
+    await gig.commissions.activateForDay({
+      barbershopId: invitation.barbershopId,
+      ruleId: plan.value.activation.ruleId,
+      membershipId: accepted.value.membershipId,
+      date: plan.value.activation.date,
+    })
+  } catch (error) {
+    // Sem a regra, a comissão do dia sairia zero sem ninguém saber (ODS 8): o gerente precisa ativar à mão.
+    gig.errors.capture(error, { step: 'gig_commission_activation', invitationId: invitation.id, membershipId: accepted.value.membershipId })
+  }
   return ok({ barbershopId: invitation.barbershopId, kind: 'gig' })
 }

@@ -1,4 +1,5 @@
 import type { Result } from '../../../shared/result'
+import type { ErrorReporter } from '../../../shared/observability/error-reporter'
 import type { BrazilianState } from '@shavey/contracts'
 import type { Clock } from '../../../shared/clock'
 import type { WeeklyWindow } from '../core/allowed-shift'
@@ -161,7 +162,13 @@ export interface GigNotices {
   publish(notices: Array<{ userId: string; kind: 'gig_invitation'; message: string; barbershopId: string }>): Promise<void>
 }
 
-export type GigPorts = { schedule: GigSchedule; commissions: GigCommissions; notices: GigNotices }
+export type GigPorts = {
+  schedule: GigSchedule
+  commissions: GigCommissions
+  notices: GigNotices
+  /** O que falha depois do aceite já gravado (fechamentos e ativação da regra, de outros módulos). */
+  errors: ErrorReporter
+}
 
 export type MembershipRecord = {
   id: string

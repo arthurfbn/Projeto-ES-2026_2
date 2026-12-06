@@ -94,7 +94,7 @@ const app = await buildApp({
       requireUser: identity.requireUser,
       users,
       // Diária (ADR-0026): o aceite fecha a agenda (agenda) e ativa a regra (comissões).
-      gig: { schedule: createGigSchedule(agendaOptions), commissions: createGigCommissions(db), notices },
+      gig: { schedule: createGigSchedule(agendaOptions), commissions: createGigCommissions(db), notices, errors: errorReporter },
     }),
     createAgendaModule(agendaOptions),
     createPaymentsModule({

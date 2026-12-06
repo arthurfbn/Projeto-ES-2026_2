@@ -14,6 +14,7 @@ import { buildApp } from '../../../app'
 import { fixedClock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createAgendaModule, createGigSchedule } from '../../agenda'
+import type { GigPorts } from '../app/ports'
 import { createNoticePublisher, createNoticesModule } from '../../avisos'
 import { createCommissionLedger, createGigCommissions } from '../../comissoes'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
@@ -28,7 +29,10 @@ const monday = '2026-12-07T10:00:00-03:00'
 const saturdayAt = (time: string) => `2026-12-12T${time}:00-03:00`
 const iso = (time: string) => new Date(saturdayAt(time)).toISOString()
 
-async function makeApp() {
+/** Erros que o aceite da diária mandou para o relatório de erros (ADR-0017). */
+let captured: { error: unknown; context?: Record<string, unknown> }[] = []
+
+async function makeApp(gigOverrides: Partial<GigPorts> = {}) {
   const clock = fixedClock(monday)
   const identity = createIdentityModule({
     db,
@@ -58,7 +62,13 @@ async function makeApp() {
         clock,
         requireUser: identity.requireUser,
         users,
-        gig: { schedule: createGigSchedule(agendaOptions), commissions: createGigCommissions(db), notices },
+        gig: {
+          schedule: createGigSchedule(agendaOptions),
+          commissions: createGigCommissions(db),
+          notices,
+          errors: { capture: (error, context) => void captured.push({ error, context }), async flush() {} },
+          ...gigOverrides,
+        },
       }),
       createAgendaModule(agendaOptions),
       createNoticesModule({ db, requireUser: identity.requireUser }),
@@ -157,6 +167,7 @@ async function inviteGig(app: App, token: string, shopId: string, ruleId: string
 }
 
 beforeEach(async () => {
+  captured = []
   await db.$executeRaw`TRUNCATE TABLE commission_activations, commission_rules, schedule_closures, notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
@@ -283,6 +294,40 @@ describe('aceite de diária com conflitos (R18, CA12)', () => {
     expect(activations.map((activation) => [activation.ruleId, activation.startsOn.toISOString().slice(0, 10), activation.endsOn?.toISOString().slice(0, 10)])).toEqual([
       [ruleId, '2026-12-12', '2026-12-12'],
     ])
+  })
+
+  it('dois aceites ao mesmo tempo (duplo clique, duas abas): um vale, o outro dá 409 e não fecha nada de novo', async () => {
+    const app = await makeApp()
+    const { leo, ana, navalha, capital, ruleId } = await scenario(app)
+    const invitation = await inviteGig(app, ana, capital, ruleId)
+
+    const accept = () => call(app, leo, 'POST', `/invitations/${invitation.id}/accept`, { closeConflicts: true })
+    const responses = await Promise.all([accept(), accept()])
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 409])
+    expect(await db.scheduleClosure.count({ where: { barbershopId: navalha } })).toBe(1)
+    expect(await db.barberMembership.count({ where: { barbershopId: capital } })).toBe(1)
+  })
+
+  it('se a ativação da regra falha, a diária vale e o erro vai para o relatório', async () => {
+    const commissions = createGigCommissions(db)
+    const app = await makeApp({
+      commissions: {
+        ...commissions,
+        activateForDay: async () => {
+          throw new Error('comissões fora do ar')
+        },
+      },
+    })
+    const { leo, ana, capital, ruleId } = await scenario(app)
+    const invitation = await inviteGig(app, ana, capital, ruleId)
+
+    const accepted = await call(app, leo, 'POST', `/invitations/${invitation.id}/accept`, { closeConflicts: true })
+
+    expect(accepted.statusCode).toBe(200)
+    expect(await db.barberMembership.findFirstOrThrow({ where: { barbershopId: capital } })).toMatchObject({ kind: 'gig', isActive: true })
+    expect(captured).toHaveLength(1)
+    expect(captured[0]?.context).toMatchObject({ step: 'gig_commission_activation', invitationId: invitation.id })
   })
 
   it('recusar o convite não muda nada; o gerente também pode cancelar um pendente', async () => {

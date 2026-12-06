@@ -220,7 +220,7 @@ async function declineInvitation(invitation: ReceivedInvitation) {
             A diária cruza a sua agenda em outra barbearia.
           </p>
           <p id="conflicts-text">
-            Para aceitar, você fecha a agenda nesses horários. Os agendamentos de lá são cancelados, com reembolso de 100% aos clientes.
+            Para aceitar, você fecha a agenda nesses horários. Os agendamentos de lá são cancelados, com reembolso de 100% aos clientes. Esse trecho sai da sua disponibilidade de lá nesse dia e não volta sozinho, mesmo que a diária seja desfeita depois.
           </p>
           <ul class="flex flex-col gap-2">
             <li
