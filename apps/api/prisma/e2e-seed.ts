@@ -8,7 +8,8 @@ import { DEMO_EMAIL_DOMAIN, seedDemo } from '../src/shared/db/demo-seed'
  * - João Souza atende Ana Beatriz Costa (cliente01) na Navalha daqui a no máximo 15 min (já dá para iniciar);
  * - Carlos Melo atende Bruno Teixeira (cliente02) na Capital daqui a ~3h, agendado há 3 dias (cancelar agora = 25%).
  *
- * APAGA O BANCO: só roda com DATABASE_URL apontando para localhost.
+ * APAGA O BANCO: só roda com DATABASE_URL apontando para um banco `*_e2e` no localhost (o
+ * playwright.config.ts passa o `shavey_e2e`).
  */
 
 try {
@@ -19,15 +20,19 @@ try {
 
 const databaseUrl = process.env.DATABASE_URL ?? ''
 const password = process.env.E2E_PASSWORD ?? ''
-const host = (() => {
+const { host, database } = (() => {
   try {
-    return new URL(databaseUrl).hostname
+    const url = new URL(databaseUrl)
+    return { host: url.hostname, database: url.pathname.slice(1) }
   } catch {
-    return ''
+    return { host: '', database: '' }
   }
 })()
 if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
   throw new Error(`e2e-seed apaga o banco: recusado para o host "${host || '(vazio)'}". Use o Postgres local.`)
+}
+if (!database.endsWith('_e2e')) {
+  throw new Error(`e2e-seed apaga o banco: recusado para "${database || '(vazio)'}". Use um banco *_e2e (pnpm e2e já faz isso).`)
 }
 if (password.length < 8) throw new Error('Defina E2E_PASSWORD (pelo menos 8 caracteres).')
 

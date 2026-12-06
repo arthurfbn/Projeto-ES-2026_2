@@ -180,6 +180,11 @@ beforeAll(async () => {
   outsider = await signUp('Intrusa', 'intrusa@exemplo.com')
 
   const later = { startsAt: at('11:00') }
+  // Página da barbearia e horários livres: qualquer conta vê, então só entram na checagem do 401.
+  sessionOnly.push(
+    { method: 'GET', url: `/barbershops/${shop}/page` },
+    { method: 'GET', url: `/barbershops/${shop}/services/${service}/slots?date=2026-12-07` },
+  )
   filteredLists = [
     { route: { method: 'GET', url: `/barbershops/${shop}/outstanding-charges` }, key: 'charges' },
     { route: { method: 'GET', url: `/barbershops/${shop}/blocks` }, key: 'blocks' },

@@ -14,7 +14,8 @@ export default defineConfig({
     // Mesmo papel do rewrite da Vercel (ADR-0015): /api/* → API, sem o prefixo.
     proxy: {
       '/api': {
-        target: 'http://localhost:3333',
+        // API_URL só no E2E, que sobe a API em outra porta (playwright.config.ts).
+        target: process.env.API_URL ?? 'http://localhost:3333',
         // Mantém o Host do navegador: a checagem de Origin da API (ADR-0006) compara com ele.
         changeOrigin: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
