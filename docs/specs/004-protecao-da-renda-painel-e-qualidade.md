@@ -16,7 +16,7 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
   - cliente, agendamento feito com ≥ 24h de antecedência: 24h–12h → 75%; 12h–6h → 50%; 6h–1h → 25%; ≤ 1h → 0%;
   - cliente, agendamento feito com < 24h de antecedência: mais de 1h antes → 100%; ≤ 1h → 0%;
   - limites: "≥ 24h" e "≤ 1h" inclusivos; demais faixas fechadas no limite superior.
-- R3. A antecedência conta a partir do agendamento ou da **última remarcação** (R16).
+- R3. A antecedência conta a partir do agendamento ou da última **proposta do barbeiro aceita** (R16).
 - R4. Antes de confirmar, o cliente vê quanto recupera (ou quanto ficará em aberto).
 - R5. Todo cancelamento gera um **aviso** para os gerentes da barbearia; quando quem cancela é o barbeiro ou um gerente, o **cliente** também é avisado. Avisos ficam dentro do sistema, com contador de não lidos na navbar; sem e-mail (ADR-0010).
 
@@ -34,8 +34,8 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
 **Autonomia da agenda (ADR-0019)**
 - R13. **Fechamento de agenda:** o barbeiro fecha um período (dias ou horas) numa barbearia ou em todas. Os horários livres do período somem e os agendamentos que caem nele são cancelados **pelo barbeiro** (R2: 100%), com avisos (R5).
 - R14. **Remarcação pelo cliente:** até 1h antes do horário, para outro horário livre do mesmo barbeiro e serviço, mantendo preço congelado e pagamento.
-- R15. **Proposta de remarcação pelo barbeiro:** o cliente aceita ou recusa. Enquanto pendente, o novo horário fica reservado e o original continua valendo. Recusada ou sem resposta até o horário original, a proposta cai.
-- R16. Remarcar atualiza a data usada como "agendado em" pela política (R3).
+- R15. **Proposta de remarcação pelo barbeiro:** o cliente aceita ou recusa. Enquanto pendente, o novo horário fica reservado e o original continua valendo. O cliente recebe um **aviso** da proposta. Recusada, ou sem resposta até o horário original ou o proposto (o que vier primeiro), a proposta cai; também cai se o barbeiro fechar a agenda no horário proposto (R13).
+- R16. Aceitar a proposta do barbeiro atualiza a data usada como "agendado em" pela política (R3). A remarcação feita pelo próprio cliente **não** muda essa data: remarcar para perto do horário e cancelar não melhora a faixa (revisão do #78, 05/12).
 - R17. **Diária:** o gerente convida um usuário cadastrado (e-mail) com data, período e regra de comissão proposta (mesmos tipos do vínculo, ADR-0014). Expira em 7 dias ou no início do período, o que vier antes. Gera aviso ao convidado.
 - R18. Ao aceitar, o período vira disponibilidade datada do barbeiro naquela barbearia. Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
 

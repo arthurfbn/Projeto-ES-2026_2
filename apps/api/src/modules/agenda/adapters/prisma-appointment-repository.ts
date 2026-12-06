@@ -227,16 +227,31 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
 
     async clearExpiredProposals(now) {
       await db.appointment.updateMany({
-        where: { proposedStartsAt: { not: null }, startsAt: { lte: now } },
+        where: { proposedStartsAt: { not: null }, OR: [{ startsAt: { lte: now } }, { proposedStartsAt: { lte: now } }] },
         data: { proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
       })
+    },
+
+    async clearProposalsWithin({ barberUserId, barbershopIds, from, to }) {
+      const { count } = await db.appointment.updateMany({
+        where: { barberUserId, barbershopId: { in: barbershopIds }, proposedStartsAt: { lt: to }, proposedEndsAt: { gt: from } },
+        data: { proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
+      })
+      return count
     },
 
     reschedule: ({ appointmentId, from, startsAt, endsAt, rescheduledAt }) =>
       guarded(async () => {
         const { count } = await db.appointment.updateMany({
           where: { id: appointmentId, status: from.status, startsAt: from.startsAt },
-          data: { startsAt, endsAt, rescheduledAt, proposedStartsAt: null, proposedEndsAt: null, proposedAt: null },
+          data: {
+            startsAt,
+            endsAt,
+            ...(rescheduledAt ? { rescheduledAt } : {}),
+            proposedStartsAt: null,
+            proposedEndsAt: null,
+            proposedAt: null,
+          },
         })
         return count > 0
       }),

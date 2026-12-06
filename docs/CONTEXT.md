@@ -117,7 +117,7 @@ Reserva de um serviço com um barbeiro, numa barbearia, num intervalo de tempo. 
 _Evitar_: reserva, booking, marcação, horário
 
 **Antecedência** (Lead time)
-Tempo entre o momento em que o agendamento foi feito (ou remarcado pela última vez) e o horário marcado. Determina se a política de cancelamento por faixas se aplica.
+Tempo entre o momento em que o agendamento foi feito (ou em que o cliente aceitou a última proposta de remarcação do barbeiro) e o horário marcado. A remarcação feita pelo próprio cliente não muda esse momento. Determina se a política de cancelamento por faixas se aplica.
 
 **Status do agendamento** (AppointmentStatus)
 - `pendente` (pending): escolheu pagar online e ainda não pagou; o horário fica reservado até a sessão de pagamento expirar (30 min).
@@ -127,7 +127,7 @@ Tempo entre o momento em que o agendamento foi feito (ou remarcado pela última 
 - `não compareceu` (no_show): só a partir de `confirmado`, marcado por barbeiro/gerente após o horário.
 
 **Remarcação** (Reschedule)
-Troca do horário de um agendamento, mantendo serviço, preço congelado e pagamento, sempre sem conflito de agenda. **Pelo cliente**: livre até 1h antes do horário. **Pelo barbeiro**: vira uma **proposta de remarcação** que o cliente aceita ou recusa; enquanto pendente, o novo horário fica reservado e o original continua valendo; recusada ou sem resposta até o horário original, a proposta cai.
+Troca do horário de um agendamento, mantendo serviço, preço congelado e pagamento, sempre sem conflito de agenda. **Pelo cliente**: livre até 1h antes do horário. **Pelo barbeiro**: vira uma **proposta de remarcação** que o cliente aceita ou recusa; o cliente recebe um aviso; enquanto pendente, o novo horário fica reservado e o original continua valendo; recusada, sem resposta até o horário original ou o proposto (o que vier primeiro), ou com o horário proposto dentro de um fechamento de agenda, a proposta cai.
 _Evitar_: reagendamento, troca
 
 **Não comparecimento** (NoShow)
@@ -217,7 +217,7 @@ Do barbeiro: faturamento gerado, comissão, gorjetas, margem, ticket médio, mé
 ### Avisos
 
 **Aviso** (Notice)
-Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia ou de um agendamento seu pela barbearia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
+Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia ou de um agendamento seu pela barbearia, proposta de remarcação do barbeiro, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
 _Evitar_: notificação, alerta
 
 **Assinatura** (Subscription) — fora do MVP

@@ -7,7 +7,7 @@ import { useAnswerProposal } from '../queries'
 
 /**
  * Proposta de remarcação pendente (spec 004, R15): o cliente aceita ou recusa; para quem atende,
- * só indica que está aguardando. Cai sozinha no horário original.
+ * só indica que está aguardando. Cai sozinha no horário original ou no proposto, o que vier primeiro.
  */
 const props = defineProps<{ appointment: ScheduleAppointment; role?: ScheduleRole }>()
 const answer = useAnswerProposal(() => props.appointment.id)
@@ -17,6 +17,13 @@ const when = computed(() =>
     ? `${formatWeekdayDay(props.appointment.proposal.startsAt)} às ${formatTime(props.appointment.proposal.startsAt)}`
     : '',
 )
+/** Prazo para responder: o horário original ou o proposto, o que vier primeiro. */
+const deadline = computed(() => {
+  const proposal = props.appointment.proposal
+  if (!proposal) return ''
+  const first = Date.parse(proposal.startsAt) < Date.parse(props.appointment.startsAt) ? proposal.startsAt : props.appointment.startsAt
+  return `${formatWeekdayDay(first)} às ${formatTime(first)}`
+})
 const errorMessage = computed(() => {
   const error = answer.error.value
   if (!error) return null
@@ -31,7 +38,7 @@ const errorMessage = computed(() => {
     data-testid="reschedule-proposal"
   >
     <template v-if="role === 'client'">
-      <p>O barbeiro propôs mudar para <strong>{{ when }}</strong>. O horário atual vale até você responder.</p>
+      <p>O barbeiro propôs mudar para <strong>{{ when }}</strong>. O horário atual vale até você responder. Responda até <strong>{{ deadline }}</strong>.</p>
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
