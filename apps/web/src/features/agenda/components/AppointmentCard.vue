@@ -4,6 +4,7 @@ import { formatTime } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { statusLabel } from '../labels'
 import AttendanceActions from './AttendanceActions.vue'
+import CancelAction from './CancelAction.vue'
 import ReviewPanel from './ReviewPanel.vue'
 
 /**
@@ -89,6 +90,10 @@ defineProps<{
     </p>
     <AttendanceActions
       v-if="actionable"
+      :appointment="appointment"
+    />
+    <CancelAction
+      v-if="actionable || role === 'client'"
       :appointment="appointment"
     />
     <ReviewPanel

@@ -22,6 +22,12 @@ export function createPrismaBookingCatalog(db: Db) {
       }
     },
 
+    /** Spec 004, R5: gerentes que recebem o aviso de cancelamento. */
+    async managerIds(barbershopId: string) {
+      const rows = await db.barbershopManager.findMany({ where: { barbershopId }, select: { userId: true } })
+      return rows.map((row) => row.userId)
+    },
+
     /** R15: só gerente da barbearia vê a agenda dela. */
     async isManager({ barbershopId, userId }: { barbershopId: string; userId: string }) {
       return (await db.barbershopManager.count({ where: { barbershopId, userId } })) > 0
