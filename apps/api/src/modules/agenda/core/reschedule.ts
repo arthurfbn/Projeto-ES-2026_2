@@ -40,9 +40,13 @@ export function planProposal(
   return target(input)
 }
 
-/** R15: sem resposta até o horário original, a proposta cai. */
-export function proposalExpired(input: { startsAt: Date; now: Date }): boolean {
-  return input.now.getTime() >= input.startsAt.getTime()
+/**
+ * R15: sem resposta, a proposta cai no que vier primeiro, o horário original ou o proposto (uma
+ * proposta para antes do original não pode ser aceita depois de o horário dela passar).
+ */
+export function proposalExpired(input: { startsAt: Date; proposal: Period | null; now: Date }): boolean {
+  const deadline = Math.min(input.startsAt.getTime(), input.proposal?.startsAt.getTime() ?? Infinity)
+  return input.now.getTime() >= deadline
 }
 
 /** R15: o cliente aceita (passa para o horário proposto) ou recusa (fica no original). */

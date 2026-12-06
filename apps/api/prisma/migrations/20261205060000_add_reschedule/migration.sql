@@ -1,3 +1,6 @@
+-- AlterEnum
+ALTER TYPE "notice_kind" ADD VALUE 'reschedule_proposed';
+
 -- AlterTable
 ALTER TABLE "appointments" ADD COLUMN     "proposed_at" TIMESTAMPTZ,
 ADD COLUMN     "proposed_ends_at" TIMESTAMPTZ,

@@ -11,6 +11,12 @@ import { useCancelAppointment, useCancellationPreview } from '../queries'
  */
 const props = defineProps<{ appointment: ScheduleAppointment }>()
 
+/** R1: só pendente ou confirmado, antes do horário. A autoridade é a API. */
+const cancellable = computed(
+  () =>
+    (props.appointment.status === 'pending' || props.appointment.status === 'confirmed') &&
+    Date.parse(props.appointment.startsAt) > Date.now(),
+)
 const confirming = ref(false)
 const preview = useCancellationPreview(() => props.appointment.id, confirming)
 const cancel = useCancelAppointment(() => props.appointment.id)
@@ -34,7 +40,7 @@ const errorMessage = computed(() => {
 
 <template>
   <div
-    v-if="appointment.status === 'pending' || appointment.status === 'confirmed'"
+    v-if="cancellable"
     class="flex flex-col gap-2"
   >
     <button

@@ -8,7 +8,8 @@ type NotABarber = 'MEMBERSHIP_NOT_FOUND'
 /**
  * Spec 004, R13: o barbeiro fecha a agenda num período, numa barbearia em que tem vínculo ativo ou
  * em todas (`barbershopId` ausente). Os agendamentos do período são cancelados **pelo barbeiro**
- * (100%, com aviso aos gerentes), reaproveitando o cancelamento da #62.
+ * (100%, com aviso aos gerentes), reaproveitando o cancelamento da #62. Propostas de remarcação do
+ * barbeiro para dentro do período caem (R15): aceitas, levariam o agendamento para a agenda fechada.
  */
 export async function closeSchedule(
   ports: AgendaPorts,
@@ -22,12 +23,14 @@ export async function closeSchedule(
   if (input.barbershopId && !barbershops.includes(input.barbershopId)) return fail('MEMBERSHIP_NOT_FOUND')
 
   const closure = await ports.closures.create({ userId: input.userId, barbershopId: input.barbershopId ?? null, ...period.value })
-  const affected = await ports.appointments.listCancellableForBarber({
+  const scope = {
     barberUserId: input.userId,
     barbershopIds: input.barbershopId ? [input.barbershopId] : barbershops,
     from: period.value.startsAt,
     to: period.value.endsAt,
-  })
+  }
+  await ports.appointments.clearProposalsWithin(scope)
+  const affected = await ports.appointments.listCancellableForBarber(scope)
 
   let cancelledCount = 0
   for (const appointmentId of affected) {

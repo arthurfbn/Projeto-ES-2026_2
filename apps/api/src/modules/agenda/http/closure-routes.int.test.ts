@@ -26,8 +26,8 @@ const db = createDb(databaseUrl)
 const at = (time: string, date = '2026-12-07') => `${date}T${time}:00-03:00`
 const sundayNight = at('21:00', '2026-12-06')
 
-async function makeApp() {
-  const clock = fixedClock(sundayNight)
+async function makeApp(now = sundayNight) {
+  const clock = fixedClock(now)
   const identity = createIdentityModule({
     db,
     clock,
@@ -170,6 +170,20 @@ describe('fechamento de agenda (spec 004, R13)', () => {
     expect(slots.slots).toEqual([])
     const notices = noticeListResponseSchema.parse((await call(app, ana, 'GET', '/me/notices')).json())
     expect(notices.unreadCount).toBe(2)
+  })
+
+  it('fechar o resto de hoje deixa como está o agendamento que já começou (#102): só o seguinte é cancelado', async () => {
+    const { leo, capital, ze, appointments } = await scenario(await makeApp())
+
+    const response = await close(await makeApp(at('15:20')), leo, { barbershopId: capital, startsAt: at('15:20'), endsAt: at('18:00') })
+
+    expect(response.statusCode).toBe(201)
+    expect(createClosureResponseSchema.parse(response.json())).toMatchObject({ cancelledCount: 1 })
+    expect(await statusOf(appointments.capital15)).toBe('confirmed')
+    expect(await statusOf(appointments.capital16)).toBe('cancelled')
+    // O cliente é avisado do cancelamento pela barbearia (#102).
+    const notices = noticeListResponseSchema.parse((await call(await makeApp(at('15:20')), ze, 'GET', '/me/notices')).json())
+    expect(notices.notices.map((notice) => notice.appointmentId)).toEqual([appointments.capital16])
   })
 
   it('fechar "em todas" cancela nas duas barbearias e avisa os gerentes de cada uma (menos quem fechou)', async () => {

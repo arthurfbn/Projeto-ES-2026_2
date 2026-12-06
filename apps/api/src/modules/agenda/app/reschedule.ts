@@ -2,7 +2,9 @@ import { fail, ok, type Result } from '../../../shared/result'
 import type { Period } from '../core/closure'
 import { planClientReschedule, planProposal, planProposalAnswer } from '../core/reschedule'
 import { freeSlots, saoPauloDate } from '../core/slots'
+import { saoPauloWhen } from './cancellation'
 import type { AgendaPorts, AppointmentRecord } from './ports'
+import { withLabels } from './schedule'
 import { loadBookingContext } from './slots'
 
 type NotFound = 'APPOINTMENT_NOT_FOUND'
@@ -46,7 +48,10 @@ const moved = (appointment: AppointmentRecord, period: Period, proposal: Period 
   proposal,
 })
 
-/** R14, R16: o cliente remarca sozinho até 1h antes, para outro horário livre do mesmo barbeiro. */
+/**
+ * R14, R16: o cliente remarca sozinho até 1h antes, para outro horário livre do mesmo barbeiro. A base
+ * da antecedência da política continua a de antes: remarcar não melhora a faixa de um cancelamento.
+ */
 export async function rescheduleByClient(
   ports: AgendaPorts,
   input: { appointmentId: string; userId: string; startsAt: Date },
@@ -64,11 +69,14 @@ export async function rescheduleByClient(
   })
   if (!plan.ok) return plan
 
-  const saved = await ports.appointments.reschedule({ appointmentId: appointment.id, from: appointment, ...plan.value, rescheduledAt: now })
+  const saved = await ports.appointments.reschedule({ appointmentId: appointment.id, from: appointment, ...plan.value, rescheduledAt: null })
   return saved.ok ? ok(moved(appointment, plan.value, null)) : saved
 }
 
-/** R15: o barbeiro do agendamento propõe outro horário; o original continua valendo até a resposta. */
+/**
+ * R15: o barbeiro do agendamento propõe outro horário; o original continua valendo até a resposta, e
+ * o cliente recebe um aviso com o prazo para responder.
+ */
 export async function proposeReschedule(
   ports: AgendaPorts,
   input: { appointmentId: string; userId: string; startsAt: Date },
@@ -87,10 +95,29 @@ export async function proposeReschedule(
   if (!plan.ok) return plan
 
   const saved = await ports.appointments.propose({ appointmentId: appointment.id, from: appointment, ...plan.value, proposedAt: now })
-  return saved.ok ? ok(moved(appointment, { startsAt: appointment.startsAt, endsAt: appointment.endsAt }, plan.value)) : saved
+  if (!saved.ok) return saved
+
+  const [labeled] = await withLabels(ports, [appointment])
+  const deadline = new Date(Math.min(appointment.startsAt.getTime(), plan.value.startsAt.getTime()))
+  await ports.notices.publish([
+    {
+      userId: appointment.clientUserId,
+      kind: 'reschedule_proposed',
+      message:
+        `${labeled?.barberName ?? 'O barbeiro'} propôs mudar ${labeled?.serviceName ?? 'o agendamento'} na ` +
+        `${labeled?.barbershopName ?? 'barbearia'} de ${saoPauloWhen.format(appointment.startsAt)} para ` +
+        `${saoPauloWhen.format(plan.value.startsAt)}. Responda na Agenda até ${saoPauloWhen.format(deadline)}.`,
+      barbershopId: appointment.barbershopId,
+      appointmentId: appointment.id,
+    },
+  ])
+  return ok(moved(appointment, { startsAt: appointment.startsAt, endsAt: appointment.endsAt }, plan.value))
 }
 
-/** R15, R16: o cliente aceita (passa para o horário proposto) ou recusa (fica no original). */
+/**
+ * R15, R16: o cliente aceita (passa para o horário proposto, que vira a nova base da antecedência) ou
+ * recusa (fica no original).
+ */
 export async function answerProposal(
   ports: AgendaPorts,
   input: { appointmentId: string; userId: string; accept: boolean },
