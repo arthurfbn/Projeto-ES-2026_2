@@ -19,8 +19,8 @@ const leo: MeResponse = {
   user: { id: '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f', name: 'Léo', email: 'leo@exemplo.com', phone: '11987654321' },
   managedBarbershops: [],
   memberships: [
-    { id: '3e9f0a1b-2c3d-4e4f-9a5b-6c7d8e9f0a1b', barbershopId: navalha.id, barbershopName: navalha.name },
-    { id: '4f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c', barbershopId: capital.id, barbershopName: capital.name },
+    { id: '3e9f0a1b-2c3d-4e4f-9a5b-6c7d8e9f0a1b', barbershopId: navalha.id, barbershopName: navalha.name, kind: 'fixed' },
+    { id: '4f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c', barbershopId: capital.id, barbershopName: capital.name, kind: 'fixed' },
   ],
 }
 const client: MeResponse = { ...leo, memberships: [] }

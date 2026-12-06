@@ -1,11 +1,14 @@
 import type { Result } from '../../../shared/result'
+import type { ErrorReporter } from '../../../shared/observability/error-reporter'
 import type { BrazilianState } from '@shavey/contracts'
 import type { Clock } from '../../../shared/clock'
 import type { WeeklyWindow } from '../core/allowed-shift'
 import type { ExistingAvailability, NewAvailability } from '../core/availability'
 import type { BarbershopCreationPlan } from '../core/barbershop-creation'
 import type { BookableBarbershop, PageService } from '../core/discovery'
+import type { GigAcceptancePlan, OtherShopAvailability } from '../core/gig'
 import type {
+  GigTerms,
   InvitationAcceptancePlan,
   InvitationClosing,
   InvitationKind,
@@ -81,7 +84,7 @@ export type SentInvitationRecord = {
   expiresAt: Date
 }
 
-/** Convite pendente visto pelo convidado. */
+/** Convite pendente visto pelo convidado. `gig` só no convite de diária. */
 export type ReceivedInvitationRecord = {
   id: string
   barbershopId: string
@@ -89,6 +92,7 @@ export type ReceivedInvitationRecord = {
   kind: InvitationKind
   isExclusive: boolean
   expiresAt: Date
+  gig: GigTerms | null
 }
 
 /** Convite pendente visto pelo gerente na lista de enviados (para cancelar). */
@@ -98,6 +102,7 @@ export type PendingSentInvitationRecord = {
   kind: InvitationKind
   isExclusive: boolean
   expiresAt: Date
+  gig: GigTerms | null
 }
 
 /**
@@ -123,11 +128,53 @@ export interface InvitationRepository {
   close(closing: InvitationClosing): Promise<boolean>
   /** Grava como expirado o convite pendente que passou da validade. */
   markExpired(invitationId: string): Promise<void>
+  /** R18: disponibilidades do usuário que valem na data, nos vínculos ativos fora desta barbearia. */
+  otherShopAvailabilities(input: { userId: string; barbershopId: string; date: string }): Promise<OtherShopAvailability[]>
+  barbershopNames(barbershopIds: readonly string[]): Promise<Map<string, string>>
+  /**
+   * R17, R18 (ADR-0026), numa transação: marca aceito (só se ainda pendente), recorta as
+   * disponibilidades das outras barbearias, cria ou reativa o vínculo de diária, atribui os serviços
+   * ativos (preço e duração da barbearia) e cria a disponibilidade da data. Devolve o vínculo.
+   */
+  acceptGig(plan: GigAcceptancePlan): Promise<Result<{ membershipId: string }, 'INVITATION_NOT_PENDING' | 'OVERLAPPING_AVAILABILITY'>>
+}
+
+/** Do módulo agenda (ADR-0026): agendamentos do barbeiro e fechamento de agenda (R13). */
+export interface GigSchedule {
+  /** Pendentes ou confirmados do barbeiro, em qualquer barbearia, que tocam [from, to). */
+  activeAppointments(input: { userId: string; from: Date; to: Date }): Promise<
+    Array<{ id: string; barbershopId: string; startsAt: Date; endsAt: Date }>
+  >
+  /** Fecha a agenda do barbeiro naquela barbearia no trecho, cancelando os agendamentos de lá. */
+  close(input: { userId: string; barbershopId: string; startsAt: Date; endsAt: Date }): Promise<void>
+}
+
+/** Do módulo comissões (ADR-0025, ADR-0026): a regra proposta no convite e a ativação no aceite. */
+export interface GigCommissions {
+  findRule(input: { barbershopId: string; ruleId: string }): Promise<{ id: string; weekdays: number[] } | null>
+  ruleNames(ruleIds: readonly string[]): Promise<Map<string, string>>
+  /** Ativa a regra para o vínculo só naquela data (início = fim = data). */
+  activateForDay(input: { barbershopId: string; ruleId: string; membershipId: string; date: string }): Promise<void>
+}
+
+/** Do módulo avisos: o aviso ao convidado da diária (R17). */
+export interface GigNotices {
+  publish(notices: Array<{ userId: string; kind: 'gig_invitation'; message: string; barbershopId: string }>): Promise<void>
+}
+
+export type GigPorts = {
+  schedule: GigSchedule
+  commissions: GigCommissions
+  notices: GigNotices
+  /** O que falha depois do aceite já gravado (fechamentos e ativação da regra, de outros módulos). */
+  errors: ErrorReporter
 }
 
 export type MembershipRecord = {
   id: string
   userId: string
+  /** ADR-0026: fixo ou de diária. */
+  kind: 'fixed' | 'gig'
   hiredAt: Date
   isExclusive: boolean
   acceptsAppointments: boolean
@@ -227,5 +274,7 @@ export type BarbershopPorts = {
   availability: AvailabilityReader
   availabilities: AvailabilityRepository
   users: UserDirectory
+  /** Diária (ADR-0026). Nulo onde a composição não liga os outros módulos (convites de diária indisponíveis). */
+  gig: GigPorts | null
   clock: Clock
 }

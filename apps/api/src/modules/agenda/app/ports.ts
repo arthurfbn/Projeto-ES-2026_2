@@ -103,6 +103,10 @@ export interface AppointmentRepository {
   }): Promise<boolean>
   /** R13: pendentes ou confirmados do barbeiro, nas barbearias dadas, que tocam [from, to). */
   listCancellableForBarber(input: { barberUserId: string; barbershopIds: string[]; from: Date; to: Date }): Promise<string[]>
+  /** Diária (ADR-0026): pendentes ou confirmados do barbeiro, em qualquer barbearia, que tocam [from, to). */
+  listActiveForBarber(input: { barberUserId: string; from: Date; to: Date }): Promise<
+    Array<{ id: string; barbershopId: string; startsAt: Date; endsAt: Date }>
+  >
   /**
    * R15: propostas sem resposta até o horário original ou o proposto (o que vier primeiro) caem (sem
    * job: chamado ao consultar a agenda).

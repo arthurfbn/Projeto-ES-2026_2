@@ -171,6 +171,13 @@ export function createPrismaAppointmentRepository(db: Db): AppointmentReader & A
       return { ...record, bookedAt: rescheduledAt ?? createdAt }
     },
 
+    listActiveForBarber: ({ barberUserId, from, to }) =>
+      db.appointment.findMany({
+        where: { barberUserId, status: { in: ['pending', 'confirmed'] }, startsAt: { lt: to }, endsAt: { gt: from } },
+        select: { id: true, barbershopId: true, startsAt: true, endsAt: true },
+        orderBy: { startsAt: 'asc' },
+      }),
+
     async listCancellableForBarber({ barberUserId, barbershopIds, from, to }) {
       const rows = await db.appointment.findMany({
         where: {

@@ -1,6 +1,6 @@
 # 0019 — Diária, autonomia da agenda do barbeiro e avisos no sistema
 
-- **Status:** aceito
+- **Status:** aceito (a diária foi alterada pelo ADR-0026: vínculo do tipo diária)
 - **Data:** 2026-11-20
 
 ## Contexto

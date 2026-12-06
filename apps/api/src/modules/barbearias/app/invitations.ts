@@ -7,6 +7,7 @@ import {
   type InvitationError,
   type InvitationKind,
 } from '../core/invitation'
+import { acceptGigInvitation, withRuleNames, type GigView } from './gig-invitations'
 import type {
   BarbershopPorts,
   PendingSentInvitationRecord,
@@ -17,7 +18,13 @@ import type {
 /** R10, R11: gerente (já autorizado na rota) convida um usuário cadastrado pelo e-mail. */
 export async function inviteToBarbershop(
   ports: BarbershopPorts,
-  input: { barbershopId: string; invitedByUserId: string; email: string; kind: InvitationKind; isExclusive: boolean },
+  input: {
+    barbershopId: string
+    invitedByUserId: string
+    email: string
+    kind: Exclude<InvitationKind, 'gig'>
+    isExclusive: boolean
+  },
 ): Promise<Result<SentInvitationRecord, InvitationError>> {
   const now = ports.clock.now()
   const found = await ports.users.findIdByEmail(input.email)
@@ -37,16 +44,21 @@ export async function inviteToBarbershop(
   return ok(await ports.invitations.create(plan.value))
 }
 
-/** ADR-0018: o convidado vê os convites pendentes (não expirados) ao entrar. */
-export function listReceivedInvitations(ports: BarbershopPorts, userId: string): Promise<ReceivedInvitationRecord[]> {
-  return ports.invitations.listPendingForInvitee(userId, ports.clock.now())
+export type ReceivedInvitationView = Omit<ReceivedInvitationRecord, 'gig'> & { gig: GigView | null }
+
+/** ADR-0018: o convidado vê os convites pendentes (não expirados) ao entrar; a diária com a regra proposta. */
+export async function listReceivedInvitations(ports: BarbershopPorts, userId: string): Promise<ReceivedInvitationView[]> {
+  return withRuleNames(ports, await ports.invitations.listPendingForInvitee(userId, ports.clock.now()))
 }
 
-export type SentInvitationView = Omit<PendingSentInvitationRecord, 'inviteeUserId'> & { invitee: { name: string } }
+export type SentInvitationView = Omit<PendingSentInvitationRecord, 'inviteeUserId' | 'gig'> & {
+  invitee: { name: string }
+  gig: GigView | null
+}
 
-/** R13: convites pendentes da barbearia, para o gerente acompanhar e cancelar. */
+/** R13, R17: convites pendentes da barbearia (diárias incluídas), para o gerente acompanhar e cancelar. */
 export async function listSentInvitations(ports: BarbershopPorts, barbershopId: string): Promise<SentInvitationView[]> {
-  const pending = await ports.invitations.listPendingForBarbershop(barbershopId, ports.clock.now())
+  const pending = await withRuleNames(ports, await ports.invitations.listPendingForBarbershop(barbershopId, ports.clock.now()))
   const names = await ports.users.findNamesByIds(pending.map((invitation) => invitation.inviteeUserId))
   return pending.map(({ inviteeUserId, ...invitation }) => ({
     ...invitation,
@@ -60,9 +72,16 @@ export async function listSentInvitations(ports: BarbershopPorts, barbershopId: 
  */
 export type AcceptanceOutcome =
   | { ok: true; value: { barbershopId: string; kind: InvitationKind } }
-  | { ok: false; error: AcceptanceError; leaving: Array<{ id: string; name: string }> }
+  | { ok: false; error: AnyAcceptanceError; leaving: Array<{ id: string; name: string }> }
 
-const refuse = (error: AcceptanceError, leaving: Array<{ id: string; name: string }> = []): AcceptanceOutcome => ({
+type AnyAcceptanceError =
+  | AcceptanceError
+  | 'ALREADY_BARBER'
+  | 'GIG_CONFLICTS'
+  | 'OVERLAPPING_AVAILABILITY'
+  | 'GIG_UNAVAILABLE'
+
+const refuse = (error: AnyAcceptanceError, leaving: Array<{ id: string; name: string }> = []): AcceptanceOutcome => ({
   ok: false,
   error,
   leaving,
@@ -74,10 +93,14 @@ const refuse = (error: AcceptanceError, leaving: Array<{ id: string; name: strin
  */
 export async function acceptInvitation(
   ports: BarbershopPorts,
-  input: { invitationId: string; userId: string; confirmLeave: boolean },
+  input: { invitationId: string; userId: string; confirmLeave: boolean; closeConflicts: boolean },
 ): Promise<AcceptanceOutcome> {
   const invitation = await ports.invitations.findById(input.invitationId)
   if (!invitation) return refuse('INVITATION_NOT_FOUND')
+  if (invitation.kind === 'gig') {
+    const result = await acceptGigInvitation(ports, input)
+    return result.ok ? result : refuse(result.error)
+  }
 
   const otherMemberships =
     invitation.kind === 'barber' && invitation.inviteeUserId === input.userId
