@@ -16,6 +16,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:int": "pnpm --filter @shavey/api test:int",
+    "e2e": "pnpm --filter @shavey/web e2e",
     "db:migrate": "pnpm --filter @shavey/api db:migrate",
     "db:deploy": "pnpm --filter @shavey/api db:deploy",
     "db:seed": "pnpm --filter @shavey/api db:seed"
