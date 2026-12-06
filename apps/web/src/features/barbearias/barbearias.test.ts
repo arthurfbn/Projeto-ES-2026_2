@@ -8,7 +8,8 @@ const server = setupServer(
   http.get('*/api/health', () => HttpResponse.json({ status: 'ok', database: 'up', version: 'test' })),
   // Estes testes preenchem o endereço à mão; a busca por CEP (#21) tem os testes dela. ViaCEP fora
   // do ar não mexe em nada (CEP inexistente limparia o CEP, R6).
-  http.get('https://viacep.com.br/ws/:cep/json/', () => HttpResponse.error()),
+  // Vale também para as sugestões de logradouro (R9).
+  http.get('https://viacep.com.br/ws/*', () => HttpResponse.error()),
 )
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {

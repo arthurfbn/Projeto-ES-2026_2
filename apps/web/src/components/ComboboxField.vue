@@ -154,7 +154,7 @@ function onBlur() {
         @blur="onBlur"
       >
       <span
-        v-if="!readonly"
+        v-if="!readonly && !prefiltered"
         class="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground"
         aria-hidden="true"
       >

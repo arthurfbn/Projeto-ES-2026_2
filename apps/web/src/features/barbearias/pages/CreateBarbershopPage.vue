@@ -10,6 +10,8 @@ import { useFormErrors } from '@/features/conta/form-errors'
 import { cepMask } from '@/lib/masks'
 import { useCreateBarbershop } from '../queries'
 import { useCepAutofill } from '../use-cep-autofill'
+import type { StreetSuggestion } from '../cep-lookup'
+import { useStreetSuggestions } from '../use-street-suggestions'
 
 const router = useRouter()
 const create = useCreateBarbershop()
@@ -75,6 +77,25 @@ const cep = useCepAutofill(form, async (fields) => {
   // Cidade do ViaCEP fora da lista do IBGE fica aberta, com o erro, para a pessoa escolher (R7).
   if (fields.includes('city') && !(await cityMatchesState())) cep.unlock('city')
 })
+// Sem CEP: com UF e cidade escolhidas, o ViaCEP sugere o logradouro (R9).
+const streets = useStreetSuggestions(form, () => !cep.isLocked('addressLine'))
+const addressLineHint = computed(() =>
+  !cep.isLocked('addressLine') && (!selectedState.value || form.city.trim() === '')
+    ? 'Com UF e cidade escolhidas, sugerimos o logradouro.'
+    : undefined,
+)
+const streetLabel = (street: StreetSuggestion) => street.addressLine
+const streetDetails = (street: StreetSuggestion) =>
+  [street.neighborhood, street.range, cepMask.format(street.cep)].filter((part) => part !== '').join(' · ')
+
+/** A sugestão escolhida traz logradouro, bairro e CEP; o CEP novo sobrepõe o que havia. */
+function chooseStreet(street: StreetSuggestion) {
+  streets.markChosen(street)
+  form.neighborhood = street.neighborhood
+  form.cep = cepMask.format(street.cep)
+  for (const field of ['addressLine', 'neighborhood', 'cep'] as const) clearIfValid(field, form[field])
+}
+
 const cepNotice = computed(() => {
   if (cep.status.value === 'not_found') return 'CEP não encontrado. Confira o número ou preencha o endereço abaixo.'
   if (cep.status.value === 'failed') return 'Não foi possível buscar o CEP agora. Preencha o endereço abaixo.'
@@ -130,37 +151,6 @@ async function submit() {
           :error="errors.fields.cep ?? cepNotice"
           @blur="clearIfValid('cep', form.cep)"
         />
-        <TextField
-          v-model="form.addressLine"
-          :readonly="cep.isLocked('addressLine')"
-          label="Logradouro"
-          autocomplete="address-line1"
-          :error="errors.fields.addressLine"
-          @blur="clearIfValid('addressLine', form.addressLine)"
-        />
-        <div class="grid grid-cols-2 gap-4">
-          <TextField
-            v-model="form.number"
-            label="Número"
-            :error="errors.fields.number"
-            @blur="clearIfValid('number', form.number)"
-          />
-          <TextField
-            v-model="form.complement"
-            label="Complemento"
-            autocomplete="address-line2"
-            hint="Opcional."
-            :error="errors.fields.complement"
-            @blur="clearIfValid('complement', form.complement)"
-          />
-        </div>
-        <TextField
-          v-model="form.neighborhood"
-          :readonly="cep.isLocked('neighborhood')"
-          label="Bairro"
-          :error="errors.fields.neighborhood"
-          @blur="clearIfValid('neighborhood', form.neighborhood)"
-        />
         <div class="grid grid-cols-[6.5rem_1fr] gap-4">
           <ComboboxField
             :model-value="form.state"
@@ -189,6 +179,49 @@ async function submit() {
           />
         </div>
 
+        <ComboboxField
+          v-model="form.addressLine"
+          :options="streets.suggestions.value"
+          :option-label="streetLabel"
+          prefiltered
+          :readonly="cep.isLocked('addressLine')"
+          label="Logradouro"
+          autocomplete="address-line1"
+          :hint="addressLineHint"
+          :error="errors.fields.addressLine"
+          @select="chooseStreet"
+          @blur="clearIfValid('addressLine', form.addressLine)"
+        >
+          <template #option="{ option }">
+            <span class="block font-semibold">{{ option.addressLine }}</span>
+            <span class="block text-sm text-muted-foreground">
+              <span class="sr-only"> · </span>{{ streetDetails(option) }}
+            </span>
+          </template>
+        </ComboboxField>
+        <div class="grid grid-cols-2 gap-4">
+          <TextField
+            v-model="form.number"
+            label="Número"
+            :error="errors.fields.number"
+            @blur="clearIfValid('number', form.number)"
+          />
+          <TextField
+            v-model="form.complement"
+            label="Complemento"
+            autocomplete="address-line2"
+            hint="Opcional."
+            :error="errors.fields.complement"
+            @blur="clearIfValid('complement', form.complement)"
+          />
+        </div>
+        <TextField
+          v-model="form.neighborhood"
+          :readonly="cep.isLocked('neighborhood')"
+          label="Bairro"
+          :error="errors.fields.neighborhood"
+          @blur="clearIfValid('neighborhood', form.neighborhood)"
+        />
         <div class="flex flex-col gap-1.5">
           <div class="flex items-start gap-3">
             <input

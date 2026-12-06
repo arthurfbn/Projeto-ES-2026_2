@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { http, HttpResponse, delay } from 'msw'
 import { setupServer } from 'msw/node'
-import { lookupCep } from './cep-lookup'
+import { lookupCep, searchStreets } from './cep-lookup'
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -71,5 +71,38 @@ describe('lookupCep (ViaCEP)', () => {
     server.use(http.get(viaCep, () => ((called = true), HttpResponse.json(paulista))))
     await expect(lookupCep('0131010')).rejects.toThrow()
     expect(called).toBe(false)
+  })
+})
+
+describe('searchStreets (ViaCEP, spec 002 R9)', () => {
+  const streets = 'https://viacep.com.br/ws/:state/:city/:street/json/'
+  const place = { state: 'SP', city: 'São Paulo', street: 'Paulis' }
+
+  it('devolve logradouro, bairro, faixa de numeração e CEP (só dígitos) de cada resultado', async () => {
+    let asked: unknown
+    server.use(
+      http.get(streets, ({ request }) => ((asked = new URL(request.url).pathname), HttpResponse.json([paulista]))),
+    )
+
+    expect(await searchStreets(place)).toEqual([
+      { addressLine: 'Avenida Paulista', neighborhood: 'Bela Vista', range: 'de 1047 a 1865 - lado ímpar', cep: '01310100' },
+    ])
+    expect(asked).toBe('/ws/SP/S%C3%A3o%20Paulo/Paulis/json/')
+  })
+
+  it('nenhum logradouro é lista vazia; formato recusado (400) também', async () => {
+    server.use(http.get(streets, () => HttpResponse.json([])))
+    expect(await searchStreets(place)).toEqual([])
+    server.use(http.get(streets, () => new HttpResponse('Bad Request', { status: 400 })))
+    expect(await searchStreets(place)).toEqual([])
+  })
+
+  it('falha de rede, formato inesperado e tempo esgotado viram erro', async () => {
+    server.use(http.get(streets, () => HttpResponse.error()))
+    await expect(searchStreets(place)).rejects.toThrow()
+    server.use(http.get(streets, () => HttpResponse.json({ erro: true })))
+    await expect(searchStreets(place)).rejects.toThrow()
+    server.use(http.get(streets, async () => (await delay('infinite'), HttpResponse.json([]))))
+    await expect(searchStreets(place, { timeoutMs: 20 })).rejects.toThrow()
   })
 })
