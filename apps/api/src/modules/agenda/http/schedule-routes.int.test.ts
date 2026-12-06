@@ -136,7 +136,7 @@ const mine = async (app: App, token: string, query = '') =>
   myAppointmentsResponseSchema.parse((await call(app, token, 'GET', `/me/appointments${query}`)).json()).appointments
 
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE TABLE notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
+  await db.$executeRaw`TRUNCATE TABLE schedule_closures, notices, payments, appointments, barber_availabilities, barber_services, allowed_shifts, invitations, services, barber_memberships, barbershop_managers, barbershops, sessions, users CASCADE`
 })
 
 afterAll(async () => {

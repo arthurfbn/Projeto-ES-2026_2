@@ -1,5 +1,10 @@
 import {
   attendanceResponseSchema,
+  closureListResponseSchema,
+  createClosureResponseSchema,
+  type Closure,
+  type CreateClosureRequest,
+  type CreateClosureResponse,
   cancelAppointmentResponseSchema,
   cancellationPreviewResponseSchema,
   type CancelAppointmentResponse,
@@ -16,7 +21,7 @@ import {
   type MyAppointment,
   type RecentBarbershopsResponse,
 } from '@shavey/contracts'
-import { apiGet, apiPost } from '@/lib/http'
+import { apiDelete, apiGet, apiPost } from '@/lib/http'
 
 /**
  * R12, R19: agenda de quem entrou. Sem `past`, de hoje em diante; com `past`, os anteriores (do
@@ -72,4 +77,17 @@ export async function fetchCancellationPreview(appointmentId: string, signal?: A
 /** Spec 004, R1: cancela pelo cliente, pelo barbeiro do agendamento ou pelo gerente. */
 export function cancelAppointment(appointmentId: string): Promise<CancelAppointmentResponse> {
   return apiPost(`/appointments/${encodeURIComponent(appointmentId)}/cancel`, {}, cancelAppointmentResponseSchema)
+}
+
+/** Spec 004, R13: fechamentos da agenda do próprio barbeiro (ainda não terminados). */
+export async function fetchClosures(signal?: AbortSignal): Promise<Closure[]> {
+  return (await apiGet('/me/schedule-closures', closureListResponseSchema, { signal })).closures
+}
+
+export function createClosure(input: CreateClosureRequest): Promise<CreateClosureResponse> {
+  return apiPost('/me/schedule-closures', input, createClosureResponseSchema)
+}
+
+export function removeClosure(closureId: string): Promise<void> {
+  return apiDelete(`/me/schedule-closures/${encodeURIComponent(closureId)}`)
 }

@@ -38,6 +38,8 @@ export interface BookingCatalog {
   isManager(input: { barbershopId: string; userId: string }): Promise<boolean>
   /** Spec 004, R5: quem avisar de um cancelamento. */
   managerIds(barbershopId: string): Promise<string[]>
+  /** Spec 004, R13: barbearias em que o usuário tem vínculo ativo de barbeiro. */
+  activeBarbershopIds(userId: string): Promise<string[]>
 }
 
 /** Agendamentos ativos (R5) e do dia (R8), lidos da tabela `appointments`. */
@@ -91,6 +93,8 @@ export interface AppointmentRepository {
     barbershopId: string
     payment: (OnSitePayment & { recordedByUserId: string; paidAt: Date }) | null
   }): Promise<boolean>
+  /** R13: pendentes ou confirmados do barbeiro, nas barbearias dadas, que tocam [from, to). */
+  listCancellableForBarber(input: { barberUserId: string; barbershopIds: string[]; from: Date; to: Date }): Promise<string[]>
   /** Spec 004, R1: cancela só se ainda estiver em `from`, registrando quem, quando e o percentual. */
   cancel(input: {
     appointmentId: string
@@ -130,6 +134,19 @@ export interface Notices {
   publish(
     notices: { userId: string; kind: 'appointment_cancelled'; message: string; barbershopId?: string; appointmentId?: string }[],
   ): Promise<void>
+}
+
+export type ClosureRecord = { id: string; barbershopId: string | null; startsAt: Date; endsAt: Date }
+
+/** Fechamentos de agenda (spec 004, R13). `barbershopId` null = todas as barbearias. */
+export interface ClosureRepository {
+  create(closure: { userId: string; barbershopId: string | null; startsAt: Date; endsAt: Date }): Promise<ClosureRecord>
+  /** Os do barbeiro que ainda não terminaram, por início. */
+  listForBarber(input: { userId: string; now: Date }): Promise<ClosureRecord[]>
+  /** Devolve false se o fechamento não é do barbeiro. */
+  remove(input: { closureId: string; userId: string }): Promise<boolean>
+  /** Fechamentos de cada barbeiro (por userId) que valem nesta barbearia e tocam [from, to). */
+  busyByBarber(input: { userIds: string[]; barbershopId: string; from: Date; to: Date }): Promise<Map<string, BusyInterval[]>>
 }
 
 /**
@@ -182,6 +199,7 @@ export interface DebtCheck {
 }
 
 export type AgendaPorts = {
+  closures: ClosureRepository
   settlement: CancellationSettlement
   notices: Notices
   catalog: BookingCatalog

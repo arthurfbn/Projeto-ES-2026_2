@@ -4,6 +4,7 @@ import type { Db } from '../../shared/db/prisma'
 import { createConsoleErrorReporter, type ErrorReporter } from '../../shared/observability/error-reporter'
 import { noSettlementYet } from './adapters/no-settlement-yet'
 import { createPrismaAppointmentRepository } from './adapters/prisma-appointment-repository'
+import { createPrismaClosureRepository } from './adapters/prisma-closure-repository'
 import type {
   AgendaPorts,
   BarberNames,
@@ -18,11 +19,12 @@ import type {
 import { registerAppointmentRoutes } from './http/appointment-routes'
 import { registerAttendanceRoutes } from './http/attendance-routes'
 import { registerCancellationRoutes } from './http/cancellation-routes'
+import { registerClosureRoutes } from './http/closure-routes'
 import { registerReviewRoutes } from './http/review-routes'
 import { registerScheduleRoutes } from './http/schedule-routes'
 import { registerSlotRoutes } from './http/slot-routes'
 
-/** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento e cancelamento). */
+/** API pública do módulo agenda (horários livres, agendamentos, Agenda, atendimento, cancelamento e fechamento de agenda). */
 export type {
   BookingCatalog,
   CancellationSettlement,
@@ -86,6 +88,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
   const ports: AgendaPorts = {
     catalog: options.catalog,
     appointments: createPrismaAppointmentRepository(options.db),
+    closures: createPrismaClosureRepository(options.db),
     users: options.users,
     notices: options.notices,
     settlement: options.settlement ?? noSettlementYet,
@@ -104,6 +107,7 @@ export function createAgendaModule(options: AgendaModuleOptions) {
       registerScheduleRoutes(app, ports, options.requireUser)
       registerAttendanceRoutes(app, ports, options.requireUser)
       registerCancellationRoutes(app, ports, options.requireUser)
+      registerClosureRoutes(app, ports, options.requireUser)
       registerReviewRoutes(app, ports, options.requireUser)
     },
   }
