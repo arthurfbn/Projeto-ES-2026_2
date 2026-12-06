@@ -1,10 +1,7 @@
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import { z } from 'zod'
-import {
-  barbershopErrorMessages,
-  createBarbershopRequestSchema,
-  type BarbershopResponse,
-} from '@shavey/contracts'
+import { barbershopErrorMessages, type BarbershopResponse } from '@shavey/contracts'
+import { createBarbershopWithOfficialCitySchema } from '@shavey/contracts/ibge'
 import { parseBodyOrReply } from '../../../shared/http/validation'
 import type { BarbershopPorts } from '../app/ports'
 import { createBarbershop, getBarbershop, type BarbershopView } from '../app/use-cases'
@@ -25,7 +22,8 @@ export function registerBarbershopRoutes(
 ): void {
   app.post('/barbershops', { preHandler: requireUser }, async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
-    const input = parseBodyOrReply(createBarbershopRequestSchema, request.body, reply)
+    // Spec 002, R5: cidade da lista do IBGE para a UF, gravada com o nome oficial.
+    const input = parseBodyOrReply(createBarbershopWithOfficialCitySchema, request.body, reply)
     if (!input) return reply
 
     const { alsoBarber, ...barbershop } = input

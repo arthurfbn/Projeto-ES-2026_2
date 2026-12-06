@@ -16,6 +16,17 @@ export type BrazilianState = (typeof BRAZILIAN_STATES)[number]
 const isBrazilianState = (value: string): value is BrazilianState =>
   (BRAZILIAN_STATES as readonly string[]).includes(value)
 
+/** A sigla como o contrato a aceita ("sp " → "SP"), ou null se não é uma UF. */
+export function asBrazilianState(value: string): BrazilianState | null {
+  const state = value.trim().toUpperCase()
+  return isBrazilianState(state) ? state : null
+}
+
+/** Compara nomes ignorando maiúsculas, acentos e espaços extras (início, fim e repetidos). */
+export function normalizePlaceName(value: string): string {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
+}
+
 const requiredText = (message: string, max: number) =>
   z.string().trim().min(1, message).max(max, 'Texto longo demais.')
 

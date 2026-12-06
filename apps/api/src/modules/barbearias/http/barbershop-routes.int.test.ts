@@ -97,6 +97,27 @@ describe('POST /barbershops (R7, R8)', () => {
     })
   })
 
+  it('R5: grava o nome oficial da cidade do IBGE ("sao paulo" → "São Paulo")', async () => {
+    const app = await makeApp()
+    const { token } = await signUp(app, 'ze@exemplo.com')
+
+    const response = await createShop(app, token, { ...validShop, city: 'sao paulo' })
+
+    expect(response.statusCode).toBe(201)
+    expect(barbershopResponseSchema.parse(response.json()).barbershop.city).toBe('São Paulo')
+  })
+
+  it('CA6 (spec 002, R5): cidade que não pertence à UF dá 400 no campo cidade e nada é criado', async () => {
+    const app = await makeApp()
+    const { token } = await signUp(app, 'ze@exemplo.com')
+
+    const response = await createShop(app, token, { ...validShop, state: 'RJ', city: 'Campinas' })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.json()).toMatchObject({ error: 'VALIDATION_ERROR', fields: { city: 'Escolha uma cidade de RJ da lista.' } })
+    expect(await db.barbershop.count()).toBe(0)
+  })
+
   it('CA5: com "eu também atendo", vira gerente e barbeiro com vínculo ativo aprovado por ele mesmo', async () => {
     const app = await makeApp()
     const { token, userId } = await signUp(app, 'ze@exemplo.com')

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, useId } from 'vue'
+import { computed, reactive, shallowRef, useId } from 'vue'
 import { useRouter } from 'vue-router'
-import { createBarbershopRequestSchema } from '@shavey/contracts'
+import { BRAZILIAN_STATES, asBrazilianState, createBarbershopRequestSchema } from '@shavey/contracts'
+import type * as Ibge from '@shavey/contracts/ibge'
 import AppShell from '@/components/AppShell.vue'
+import ComboboxField from '@/components/ComboboxField.vue'
 import TextField from '@/components/TextField.vue'
 import { useFormErrors } from '@/features/conta/form-errors'
 import { cepMask } from '@/lib/masks'
@@ -25,18 +27,64 @@ const form = reactive({
   alsoBarber: false,
 })
 // Mesmo contrato da API: CEP e UF errados aparecem no campo sem ida ao servidor (CA6).
-const { errors, validateAll, setFromRequest, clearIfValid } = useFormErrors(createBarbershopRequestSchema)
+const { errors, validateAll, setFromRequest, clearIfValid, setError } = useFormErrors(createBarbershopRequestSchema)
+
+// Municípios do IBGE (~85 KB) só nesta tela, num pedaço à parte do pacote (ADR-0021).
+// Se não carregar, a cidade fica livre e a API confere com a UF.
+const ibge = shallowRef<typeof Ibge | null>(null)
+const ibgeLoaded = import('@shavey/contracts/ibge').then(
+  (module) => (ibge.value = module),
+  () => null,
+)
+
+const selectedState = computed(() => asBrazilianState(form.state))
+const cityOptions = computed(() => (ibge.value && selectedState.value ? ibge.value.citiesOf(selectedState.value) : []))
+const cityEmptyText = computed(() => {
+  if (!selectedState.value) return 'Escolha a UF primeiro.'
+  if (!ibge.value) return 'Carregando cidades…'
+  return `Nenhuma cidade de ${selectedState.value} com esse nome.`
+})
+
+/** Trocar a UF limpa a cidade (R5). Só na escolha da pessoa: o CEP preenche as duas juntas. */
+function chooseState(state: string) {
+  if (asBrazilianState(state) !== selectedState.value) form.city = ''
+  form.state = state
+}
+
+/** Cidade fora da UF vira erro no campo (R5, R7); a que bate fica com o nome oficial. */
+async function cityMatchesState(): Promise<boolean> {
+  const list = await ibgeLoaded
+  const state = asBrazilianState(form.state)
+  if (!list || !state || form.city.trim() === '') return true
+  const official = list.officialCity(state, form.city)
+  if (official === null) {
+    setError('city', list.cityNotInStateMessage(state))
+    return false
+  }
+  if (official !== form.city) form.city = official
+  return true
+}
+
+async function checkCity() {
+  if (await cityMatchesState()) clearIfValid('city', form.city)
+}
 
 // Endereço pelo CEP (#21): só ajuda de preenchimento; a validação continua a mesma.
-const cep = useCepAutofill(form, (fields) => fields.forEach((field) => clearIfValid(field, form[field])))
+const cep = useCepAutofill(form, async (fields) => {
+  fields.forEach((field) => clearIfValid(field, form[field]))
+  // Cidade do ViaCEP fora da lista do IBGE fica aberta, com o erro, para a pessoa escolher (R7).
+  if (fields.includes('city') && !(await cityMatchesState())) cep.unlock('city')
+})
 const cepNotice = computed(() => {
-  if (cep.status.value === 'not_found') return 'CEP não encontrado. Preencha o endereço abaixo.'
+  if (cep.status.value === 'not_found') return 'CEP não encontrado. Confira o número ou preencha o endereço abaixo.'
   if (cep.status.value === 'failed') return 'Não foi possível buscar o CEP agora. Preencha o endereço abaixo.'
   return undefined
 })
 
 async function submit() {
-  if (!validateAll(form)) return
+  const valid = validateAll(form)
+  const cityOk = await cityMatchesState()
+  if (!valid || !cityOk) return
   try {
     const created = await create.mutateAsync(form)
     await router.push({ name: 'barbershop', params: { barbershopId: created.barbershop.id } })
@@ -113,23 +161,31 @@ async function submit() {
           :error="errors.fields.neighborhood"
           @blur="clearIfValid('neighborhood', form.neighborhood)"
         />
-        <div class="grid grid-cols-[1fr_6rem] gap-4">
-          <TextField
-            v-model="form.city"
-            :readonly="cep.isLocked('city')"
-            label="Cidade"
-            autocomplete="address-level2"
-            :error="errors.fields.city"
-            @blur="clearIfValid('city', form.city)"
-          />
-          <TextField
-            v-model="form.state"
+        <div class="grid grid-cols-[6.5rem_1fr] gap-4">
+          <ComboboxField
+            :model-value="form.state"
+            :options="BRAZILIAN_STATES"
             :readonly="cep.isLocked('state')"
+            match-on-blur
             label="UF"
             autocomplete="address-level1"
             placeholder="SP"
+            empty-text="Nenhuma UF com essa sigla."
             :error="errors.fields.state"
+            @update:model-value="chooseState"
             @blur="clearIfValid('state', form.state)"
+          />
+          <ComboboxField
+            v-model="form.city"
+            :options="cityOptions"
+            :readonly="cep.isLocked('city')"
+            match-on-blur
+            label="Cidade"
+            autocomplete="address-level2"
+            :empty-text="cityEmptyText"
+            :error="errors.fields.city"
+            @select="checkCity"
+            @blur="checkCity"
           />
         </div>
 

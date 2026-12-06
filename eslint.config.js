@@ -34,6 +34,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    // Scripts de manutenção dos pacotes (ex.: gerar a lista do IBGE) rodam no Node.
+    files: ['packages/*/scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['apps/api/**/*.ts', '*.js', '*.ts'],
     languageOptions: { globals: globals.node },
   },

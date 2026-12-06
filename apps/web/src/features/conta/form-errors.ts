@@ -46,5 +46,10 @@ export function useFormErrors(schema: z.ZodObject) {
     errors.value = { ...errors.value, fields }
   }
 
-  return { errors, validateAll, setFromRequest, clearIfValid }
+  /** Erro que só a tela consegue conferir (ex.: cidade fora da UF pela lista do IBGE). */
+  function setError(field: string, message: string) {
+    errors.value = { ...errors.value, fields: { ...errors.value.fields, [field]: message } }
+  }
+
+  return { errors, validateAll, setFromRequest, clearIfValid, setError }
 }

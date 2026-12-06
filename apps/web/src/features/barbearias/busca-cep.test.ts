@@ -25,6 +25,8 @@ const addresses: Record<string, object> = {
   '20040002': { logradouro: 'Rua da Assembleia', bairro: 'Centro', localidade: 'Rio de Janeiro', uf: 'RJ' },
   // CEP geral de cidade: sem logradouro e bairro.
   '13300000': { logradouro: '', bairro: '', localidade: 'Itu', uf: 'SP' },
+  // Cidade com grafia que não está na lista do IBGE.
+  '13840000': { logradouro: '', bairro: '', localidade: 'Moji Guaçu', uf: 'SP' },
 }
 
 /** ViaCEP falso: endereços acima, {"erro": "true"} para o resto; registra os CEPs pedidos. */
@@ -120,14 +122,32 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     expect(wrapper.text()).toContain('Informe o bairro.')
   })
 
-  it('CA4: CEP inexistente avisa no campo CEP e deixa o endereço aberto', async () => {
+  it('CA4 e spec 002 CA7: CEP inexistente limpa o CEP, avisa no campo e deixa o endereço aberto', async () => {
     viaCepApi()
     const { wrapper } = await renderRoute('/barbearias/nova')
 
-    await typeCep(wrapper, '99999999')
-    await waitUntil(() => wrapper.text().includes('CEP não encontrado. Preencha o endereço abaixo.'))
+    await typeCep(wrapper, '00000000')
+    await waitUntil(() => wrapper.text().includes('CEP não encontrado.'))
 
+    expect(value(wrapper, 'CEP')).toBe('')
     for (const label of addressFields) expect(isReadonly(wrapper, label)).toBe(false)
+
+    // Digitar outro CEP tira o aviso e busca de novo.
+    await typeCep(wrapper, '01310100')
+    await waitUntil(() => value(wrapper, 'Logradouro') === 'Avenida Paulista')
+    expect(wrapper.text()).not.toContain('CEP não encontrado.')
+  })
+
+  it('spec 002 R7: cidade do ViaCEP fora da lista do IBGE fica aberta com o erro, para escolher na lista', async () => {
+    viaCepApi()
+    const { wrapper } = await renderRoute('/barbearias/nova')
+
+    await typeCep(wrapper, '13840000')
+    await waitUntil(() => wrapper.text().includes('Escolha uma cidade de SP da lista.'))
+
+    expect(value(wrapper, 'Cidade')).toBe('Moji Guaçu')
+    expect(isReadonly(wrapper, 'Cidade')).toBe(false)
+    expect(isReadonly(wrapper, 'UF')).toBe(true)
   })
 
   it('CA4: falha do ViaCEP avisa e deixa o endereço aberto (o cadastro não trava)', async () => {
@@ -137,6 +157,8 @@ describe('busca de endereço pelo CEP (ViaCEP)', () => {
     await typeCep(wrapper, '01310100')
     await waitUntil(() => wrapper.text().includes('Não foi possível buscar o CEP agora. Preencha o endereço abaixo.'))
 
+    // Falha de rede não é CEP inexistente: o CEP fica (R6).
+    expect(value(wrapper, 'CEP')).toBe('01310-100')
     for (const label of addressFields) expect(isReadonly(wrapper, label)).toBe(false)
     await input(wrapper, 'Logradouro').setValue('Avenida Paulista')
     expect(value(wrapper, 'Logradouro')).toBe('Avenida Paulista')

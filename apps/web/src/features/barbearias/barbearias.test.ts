@@ -6,8 +6,9 @@ import { renderRoute, settle, waitUntil } from '@/test/render'
 
 const server = setupServer(
   http.get('*/api/health', () => HttpResponse.json({ status: 'ok', database: 'up', version: 'test' })),
-  // Estes testes preenchem o endereço à mão; a busca por CEP (#21) tem os testes dela.
-  http.get('https://viacep.com.br/ws/:cep/json/', () => HttpResponse.json({ erro: 'true' })),
+  // Estes testes preenchem o endereço à mão; a busca por CEP (#21) tem os testes dela. ViaCEP fora
+  // do ar não mexe em nada (CEP inexistente limparia o CEP, R6).
+  http.get('https://viacep.com.br/ws/:cep/json/', () => HttpResponse.error()),
 )
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
@@ -61,14 +62,21 @@ async function fill(wrapper: Wrapper, values: Record<string, string>) {
   for (const [label, value] of Object.entries(values)) await input(wrapper, label).setValue(value)
 }
 
+/** Opções visíveis na lista aberta do campo. */
+function options(wrapper: Wrapper, label: string) {
+  const listbox = wrapper.get(`#${input(wrapper, label).attributes('aria-controls')}`)
+  return listbox.findAll('[role="option"]').map((option) => option.text())
+}
+
 const validShop = {
   'Nome da barbearia': 'Barbearia do Zé',
   CEP: '01310100',
   Logradouro: 'Avenida Paulista',
   Número: '1578',
   Bairro: 'Bela Vista',
-  Cidade: 'São Paulo',
+  // A UF antes da cidade: trocar a UF limpa a cidade (spec 002, R5).
   UF: 'sp',
+  Cidade: 'São Paulo',
 }
 
 describe('criar barbearia', () => {
@@ -91,6 +99,55 @@ describe('criar barbearia', () => {
     expect(wrapper.text()).toContain('Informe o CEP com 8 dígitos.')
     expect(wrapper.text()).toContain('Informe a sigla de um estado (ex.: SP).')
     expect(called).toBe(false)
+  })
+
+  it('spec 002 CA5: a cidade é escolhida na lista do IBGE da UF; trocar a UF limpa a cidade', async () => {
+    loggedIn()
+    const { wrapper } = await renderRoute('/barbearias/nova')
+
+    await fill(wrapper, { UF: 'SP', Cidade: 'campi' })
+    await waitUntil(() => options(wrapper, 'Cidade').length > 0)
+    // As que começam com o texto primeiro, depois as que o contêm.
+    expect(options(wrapper, 'Cidade')).toEqual(['Campina do Monte Alegre', 'Campinas', 'Nova Campina'])
+    expect(input(wrapper, 'Cidade').attributes('aria-expanded')).toBe('true')
+
+    // Teclado: seta desce até a opção (aria-activedescendant) e Enter escolhe.
+    await input(wrapper, 'Cidade').trigger('keydown', { key: 'ArrowDown' })
+    await input(wrapper, 'Cidade').trigger('keydown', { key: 'ArrowDown' })
+    expect(wrapper.get(`#${input(wrapper, 'Cidade').attributes('aria-activedescendant')}`).text()).toBe('Campinas')
+    await input(wrapper, 'Cidade').trigger('keydown', { key: 'Enter' })
+    expect(input(wrapper, 'Cidade').element.value).toBe('Campinas')
+    expect(input(wrapper, 'Cidade').attributes('aria-expanded')).toBe('false')
+
+    await input(wrapper, 'UF').setValue('RJ')
+    expect(input(wrapper, 'Cidade').element.value).toBe('')
+  })
+
+  it('spec 002 R4: a UF é escolhida numa lista das 27 siglas que filtra pelo que se digita', async () => {
+    loggedIn()
+    const { wrapper } = await renderRoute('/barbearias/nova')
+
+    await input(wrapper, 'UF').trigger('focus')
+    expect(options(wrapper, 'UF')).toHaveLength(27)
+    await input(wrapper, 'UF').setValue('r')
+    expect(options(wrapper, 'UF').slice(0, 4)).toEqual(['RJ', 'RN', 'RO', 'RR'])
+  })
+
+  it('spec 002 R5: cidade fora da UF aparece no campo sem chamar a API; ao sair, vale o nome oficial', async () => {
+    loggedIn()
+    let called = false
+    server.use(http.post('*/api/barbershops', () => ((called = true), HttpResponse.json({}, { status: 201 }))))
+    const { wrapper } = await renderRoute('/barbearias/nova')
+
+    await fill(wrapper, { ...validShop, UF: 'RJ', Cidade: 'Campinas' })
+    await wrapper.get('form').trigger('submit')
+    await waitUntil(() => wrapper.text().includes('Escolha uma cidade de RJ da lista.'))
+    expect(called).toBe(false)
+
+    await input(wrapper, 'Cidade').setValue('rio de janeiro')
+    await input(wrapper, 'Cidade').trigger('blur')
+    await waitUntil(() => !wrapper.text().includes('Escolha uma cidade de RJ da lista.'))
+    expect(input(wrapper, 'Cidade').element.value).toBe('Rio de Janeiro')
   })
 
   it('CA5: marcando "eu também atendo", envia o pedido e mostra a barbearia com gerente e barbeiro', async () => {
