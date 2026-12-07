@@ -4,6 +4,7 @@ import {
   commissionActivationListResponseSchema,
   commissionActivationResponseSchema,
   commissionActivationsResponseSchema,
+  commissionProposalListResponseSchema,
   commissionRuleListResponseSchema,
   commissionRuleResponseSchema,
   sentInvitationResponseSchema,
@@ -17,6 +18,7 @@ import {
   createBarbershopsModule,
   createCommissionCatalog,
 } from '../../barbearias'
+import { createNoticePublisher } from '../../avisos'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createAttendanceCounts, createReviewRatings } from '../../agenda'
 import { createPaymentTips } from '../../pagamentos'
@@ -52,6 +54,7 @@ async function makeApp(clock: Clock = december) {
         tips: createPaymentTips(db),
         ratings: createReviewRatings(db),
         attendance: createAttendanceCounts(db),
+        notices: createNoticePublisher(db),
       }),
     ],
   })
@@ -131,6 +134,12 @@ async function addRule(app: App, shop: Shop, payload: object) {
 
 const activate = (app: App, shop: Shop, ruleId: string, membershipIds: string[], startsOn: string) =>
   call(app, shop.leoToken, 'POST', `${shop.rulesUrl}/${ruleId}/activations`, { membershipIds, startsOn })
+
+/** R18b: o barbeiro aceita a proposta pendente desta regra (testes de precedência, não de aceite). */
+async function acceptAsBarber(app: App, token: string, membershipId: string, ruleId: string) {
+  const pending = await db.commissionActivation.findFirstOrThrow({ where: { membershipId, ruleId, acceptance: 'pending' } })
+  return call(app, token, 'POST', `/me/commission-proposals/${pending.id}/accept`)
+}
 
 const activationsOf = async (app: App, shop: Shop, membershipId: string) =>
   commissionActivationListResponseSchema.parse(
@@ -268,6 +277,8 @@ describe('ativação por barbeiro (R18a; ADR-0025)', () => {
     const doCorte = await addRule(app, shop, { name: 'Corte fixo', kind: 'fixed', fixedCents: 1500, serviceId: shop.serviceId })
     await activate(app, shop, geral.id, [shop.leo], '2026-12-01')
     await activate(app, shop, doCorte.id, [shop.leo], '2026-12-01')
+    // Fixa de R$ 15 contra 40% de R$ 50: desfavorece, então o Léo aceita (R18b).
+    await acceptAsBarber(app, shop.leoToken, shop.leo, doCorte.id)
 
     // Cada escopo tem a sua vigente: o atendimento de Corte usa a do serviço; os outros, a geral.
     expect((await activationsOf(app, shop, shop.leo)).filter((activation) => activation.effective)).toHaveLength(2)
@@ -280,6 +291,8 @@ describe('ativação por barbeiro (R18a; ADR-0025)', () => {
     const terca = await addRule(app, shop, percent('Terça 50%', 5000, { weekdays: [2] }))
     await activate(app, shop, padrao.id, [shop.leo], '2026-12-01')
     await activate(app, shop, terca.id, [shop.leo], '2026-12-01')
+    // Dias da semana diferentes: na dúvida é proposta (R18b); o Léo aceita.
+    await acceptAsBarber(app, shop.leoToken, shop.leo, terca.id)
 
     // 01/12/2026 é terça.
     const onTuesday = await activationsOf(app, shop, shop.leo)
@@ -383,5 +396,125 @@ describe('autorização (skill seguranca-authz)', () => {
   it('sem sessão: 401', async () => {
     const app = await makeApp()
     expect((await call(app, 'inventado', 'GET', '/memberships/11111111-1111-4111-8111-111111111111/commission-activations')).statusCode).toBe(401)
+  })
+})
+
+describe('proposta de comissão (spec 003, R18b, R18c)', () => {
+  const proposalsOf = async (app: App, token: string) =>
+    commissionProposalListResponseSchema.parse((await call(app, token, 'GET', '/me/commission-proposals')).json()).proposals
+  const noticesOf = (email: string) =>
+    db.notice.findMany({ where: { user: { email } }, select: { kind: true, message: true }, orderBy: { createdAt: 'asc' } })
+
+  it('a primeira comissão vale direto, mesmo baixa, e avisa o barbeiro', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const baixa = await addRule(app, shop, percent('Iniciante 20%', 2000))
+
+    const created = commissionActivationsResponseSchema.parse((await activate(app, shop, baixa.id, [shop.bia], '2026-12-10')).json())
+
+    expect(created.activations[0]).toMatchObject({ acceptance: 'automatic' })
+    expect(await noticesOf('bia@exemplo.com')).toEqual([
+      { kind: 'commission_activated', message: expect.stringMatching(/Comissão nova na Navalha: "Iniciante 20%" vale a partir de 10\/12/) },
+    ])
+  })
+
+  it('CA13c: em 40%, "Promo 35%" vira proposta e ele segue em 40% até aceitar; "50%" vale direto, com aviso', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const promo = await addRule(app, shop, percent('Promo 35%', 3500))
+    const alta = await addRule(app, shop, percent('Alta 50%', 5000))
+    await activate(app, shop, padrao.id, [shop.bia], '2026-12-01')
+
+    await activate(app, shop, promo.id, [shop.bia], '2026-12-01')
+    let activations = await activationsOf(app, shop, shop.bia)
+    expect(activations.find((a) => a.rule.id === promo.id)).toMatchObject({ acceptance: 'pending', effective: false })
+    expect(activations.find((a) => a.rule.id === padrao.id)).toMatchObject({ effective: true })
+    const [proposal] = await proposalsOf(app, shop.biaToken)
+    expect(proposal).toMatchObject({ respondBy: '2026-12-01', barbershop: { name: 'Navalha' }, activation: { rule: { name: 'Promo 35%' } } })
+    expect((await noticesOf('bia@exemplo.com')).at(-1)).toMatchObject({ kind: 'commission_proposed' })
+
+    const accepted = await call(app, shop.biaToken, 'POST', `/me/commission-proposals/${proposal?.activation.id}/accept`)
+    expect(accepted.statusCode).toBe(200)
+    activations = await activationsOf(app, shop, shop.bia)
+    expect(activations.find((a) => a.rule.id === promo.id)).toMatchObject({ acceptance: 'accepted', effective: true })
+    expect(await proposalsOf(app, shop.biaToken)).toEqual([])
+
+    const direct = commissionActivationsResponseSchema.parse((await activate(app, shop, alta.id, [shop.bia], '2026-12-02')).json())
+    expect(direct.activations[0]).toMatchObject({ acceptance: 'automatic' })
+    expect((await noticesOf('bia@exemplo.com')).at(-1)).toMatchObject({ kind: 'commission_activated' })
+  })
+
+  it('recusada, ele segue na comissão atual; responder de novo dá 409', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const promo = await addRule(app, shop, percent('Promo 35%', 3500))
+    await activate(app, shop, padrao.id, [shop.bia], '2026-12-01')
+    await activate(app, shop, promo.id, [shop.bia], '2026-12-05')
+    const [proposal] = await proposalsOf(app, shop.biaToken)
+
+    expect((await call(app, shop.biaToken, 'POST', `/me/commission-proposals/${proposal?.activation.id}/decline`)).statusCode).toBe(200)
+    expect((await call(app, shop.biaToken, 'POST', `/me/commission-proposals/${proposal?.activation.id}/accept`)).statusCode).toBe(409)
+    const later = await makeApp(fixedClock('2026-12-06T10:00:00-03:00'))
+    const activations = await activationsOf(later, shop, shop.bia)
+    expect(activations.find((a) => a.rule.id === promo.id)).toMatchObject({ acceptance: 'declined', effective: false })
+    expect(activations.find((a) => a.rule.id === padrao.id)).toMatchObject({ effective: true })
+  })
+
+  it('CA13d: proposta com início em 10/12 sem resposta até 10/12 cai, e ele segue na comissão atual', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const promo = await addRule(app, shop, percent('Promo 35%', 3500))
+    await activate(app, shop, padrao.id, [shop.bia], '2026-12-01')
+    await activate(app, shop, promo.id, [shop.bia], '2026-12-10')
+    const [proposal] = await proposalsOf(app, shop.biaToken)
+
+    // A sessão de 01/12 já expirou nesses dias: entra de novo.
+    const onStart = await makeApp(fixedClock('2026-12-10T20:00:00-03:00'))
+    expect(await proposalsOf(onStart, await logIn(onStart, 'bia@exemplo.com'))).toHaveLength(1)
+    const after = await makeApp(fixedClock('2026-12-11T09:00:00-03:00'))
+    const biaLater = await logIn(after, 'bia@exemplo.com')
+    expect(await proposalsOf(after, biaLater)).toEqual([])
+    const late = await call(after, biaLater, 'POST', `/me/commission-proposals/${proposal?.activation.id}/accept`)
+    expect(late.statusCode).toBe(409)
+    expect(late.json()).toMatchObject({ error: 'PROPOSAL_EXPIRED' })
+    const activations = await activationsOf(after, { ...shop, leoToken: await logIn(after, 'leo@exemplo.com') }, shop.bia)
+    expect(activations.find((a) => a.rule.id === promo.id)).toMatchObject({ acceptance: 'expired', effective: false })
+    expect(activations.find((a) => a.rule.id === padrao.id)).toMatchObject({ effective: true })
+  })
+
+  it('fim de uma ativação temporária aceita volta à anterior sem novo aceite', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const promo = await addRule(app, shop, percent('Promo 35% (5 dias)', 3500, { durationDays: 5 }))
+    await activate(app, shop, padrao.id, [shop.bia], '2026-12-01')
+    await activate(app, shop, promo.id, [shop.bia], '2026-12-01')
+    await acceptAsBarber(app, shop.biaToken, shop.bia, promo.id)
+
+    const after = await makeApp(fixedClock('2026-12-06T10:00:00-03:00'))
+    const activations = await activationsOf(after, shop, shop.bia)
+    expect(activations.find((a) => a.rule.id === padrao.id)).toMatchObject({ effective: true })
+    expect(await proposalsOf(after, shop.biaToken)).toEqual([])
+  })
+
+  it('só o barbeiro do vínculo responde: o gerente e os demais recebem 404', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const padrao = await addRule(app, shop, percent('Padrão 40%', 4000))
+    const promo = await addRule(app, shop, percent('Promo 35%', 3500))
+    await activate(app, shop, padrao.id, [shop.bia], '2026-12-01')
+    await activate(app, shop, promo.id, [shop.bia], '2026-12-05')
+    const [proposal] = await proposalsOf(app, shop.biaToken)
+    const ze = await signUp(app, 'Zé', 'ze@exemplo.com')
+
+    for (const token of [shop.leoToken, ze]) {
+      expect((await call(app, token, 'POST', `/me/commission-proposals/${proposal?.activation.id}/accept`)).statusCode).toBe(404)
+      expect(await proposalsOf(app, token)).toEqual([])
+    }
+    expect((await activationsOf(app, shop, shop.bia)).find((a) => a.rule.id === promo.id)).toMatchObject({ acceptance: 'pending' })
+    expect((await app.inject({ method: 'GET', url: '/me/commission-proposals' })).statusCode).toBe(401)
   })
 })

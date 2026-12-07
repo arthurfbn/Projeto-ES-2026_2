@@ -582,18 +582,31 @@ model CommissionRule {
 
 /// Aplicação de uma regra do catálogo a um barbeiro, com data de início; o fim vem da duração.
 /// Ativações podem se sobrepor: a precedência (ADR-0025) decide qual vale em cada atendimento.
+/// Aceite da ativação (spec 003, R18b): automática (favorável, primeira, diária) ou proposta ao barbeiro.
+enum CommissionAcceptance {
+  automatic
+  pending
+  accepted
+  declined
+
+  @@map("commission_acceptance")
+}
+
 model CommissionActivation {
-  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  barbershopId String           @map("barbershop_id") @db.Uuid
-  ruleId       String           @map("rule_id") @db.Uuid
-  rule         CommissionRule   @relation(fields: [ruleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
-  membershipId String           @map("membership_id") @db.Uuid
-  membership   BarberMembership @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
-  startsOn     DateTime         @map("starts_on") @db.Date
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  barbershopId String               @map("barbershop_id") @db.Uuid
+  ruleId       String               @map("rule_id") @db.Uuid
+  rule         CommissionRule       @relation(fields: [ruleId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  membershipId String               @map("membership_id") @db.Uuid
+  membership   BarberMembership     @relation(fields: [membershipId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  startsOn     DateTime             @map("starts_on") @db.Date
   /// Nulo = sem fim (a regra não tem duração).
-  endsOn       DateTime?        @map("ends_on") @db.Date
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  endsOn       DateTime?            @map("ends_on") @db.Date
+  /// R18b: só automática ou aceita entra na comissão; pendente cai se não respondida até o início.
+  acceptance   CommissionAcceptance @default(automatic)
+  respondedAt  DateTime?            @map("responded_at") @db.Timestamptz
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
   entries CommissionEntry[]
 
@@ -647,6 +660,8 @@ enum NoticeKind {
   appointment_cancelled
   reschedule_proposed
   gig_invitation
+  commission_activated
+  commission_proposed
 
   @@map("notice_kind")
 }

@@ -229,6 +229,9 @@ beforeAll(async () => {
     { method: 'POST', url: `/barbershops/${shop}/commission-rules`, body: { name: 'Intrusa', kind: 'percentage', percentageBp: 9000 } },
     { method: 'POST', url: `/barbershops/${shop}/commission-rules/${rule}/activations`, body: { membershipIds: [membership], startsOn: '2026-12-08' } },
     { method: 'POST', url: `/barbershops/${shop}/commission-activations/${activation}/end`, body: { endsOn: '2026-12-07' } },
+    // Proposta de comissão (só o barbeiro do vínculo responde, R18c)
+    { method: 'POST', url: `/me/commission-proposals/${activation}/accept` },
+    { method: 'POST', url: `/me/commission-proposals/${activation}/decline` },
     { method: 'GET', url: `/barbershops/${shop}/memberships/${membership}/commission-activations` },
     { method: 'GET', url: `/barbershops/${shop}/memberships/${membership}/commission-entries` },
     { method: 'GET', url: `/memberships/${membership}/commission-activations` },
@@ -262,6 +265,7 @@ const sessionOnly: Route[] = [
   { method: 'GET', url: '/me/schedule-closures' },
   { method: 'GET', url: '/me/dashboard' },
   { method: 'GET', url: '/me/manager-dashboard' },
+  { method: 'GET', url: '/me/commission-proposals' },
   { method: 'GET', url: '/me/outstanding-charges' },
   { method: 'GET', url: '/invitations' },
   { method: 'GET', url: '/barbershops/search?q=navalha' },

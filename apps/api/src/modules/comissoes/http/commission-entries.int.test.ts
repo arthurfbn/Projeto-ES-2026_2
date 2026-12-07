@@ -160,6 +160,12 @@ async function scenario() {
       membershipIds: [membershipId],
       startsOn: '2026-11-29',
     })
+    // R18b: se desfavorece, vira proposta; aqui o barbeiro aceita (estes testes são do lançamento).
+    const pending = await db.commissionActivation.findFirst({ where: { membershipId, ruleId: created.id, acceptance: 'pending' } })
+    if (pending) {
+      const token = membershipId === memberships.leo ? leo : bia
+      await call(app, token, 'POST', `/me/commission-proposals/${pending.id}/accept`)
+    }
     return created
   }
 

@@ -12,6 +12,7 @@ import {
   createCommissionRuleRequestSchema,
   endCommissionActivationRequestSchema,
   type CommissionActivationListResponse,
+  type CommissionProposalListResponse,
   type CommissionActivationResponse,
   type CommissionActivationsResponse,
   type CommissionEntryListResponse,
@@ -26,6 +27,8 @@ import {
   listActivations,
   listCatalog,
   listOwnActivations,
+  listOwnProposals,
+  respondToProposal,
 } from '../app/commissions'
 import { barberDashboardOf, managerDashboardOf } from '../app/dashboard'
 import { listEntries, listOwnEntries } from '../app/entries'
@@ -38,6 +41,7 @@ const ruleParams = shopParams.extend({ ruleId: z.uuid() })
 const membershipParams = shopParams.extend({ membershipId: z.uuid() })
 const activationParams = shopParams.extend({ activationId: z.uuid() })
 const ownParams = z.object({ membershipId: z.uuid() })
+const proposalParams = z.object({ activationId: z.uuid() })
 
 /** Erros que pertencem a um campo do formulário (aparecem no campo, não no topo). */
 const fieldOf: Partial<Record<ErrorCode, string>> = {
@@ -56,11 +60,12 @@ const fieldOf: Partial<Record<ErrorCode, string>> = {
 }
 
 const NOT_FOUND: ErrorCode[] = ['MEMBERSHIP_NOT_FOUND', 'RULE_NOT_FOUND', 'ACTIVATION_NOT_FOUND']
+const CONFLICT: ErrorCode[] = ['ALREADY_ENDED', 'PROPOSAL_EXPIRED', 'NOT_PENDING']
 
 function sendError(reply: FastifyReply, error: ErrorCode) {
   const message = commissionErrorMessages[error]
   if (NOT_FOUND.includes(error)) return reply.code(404).send({ error, message })
-  if (error === 'ALREADY_ENDED') return reply.code(409).send({ error, message })
+  if (CONFLICT.includes(error)) return reply.code(409).send({ error, message })
   const field = fieldOf[error]
   return reply.code(400).send({ error, message, fields: field ? { [field]: message } : undefined })
 }
@@ -152,6 +157,28 @@ export function registerCommissionRoutes(
     const body: CommissionActivationResponse = { activation: result.value }
     return reply.send(body)
   })
+
+  // R18c: propostas de comissão do próprio barbeiro, e a resposta.
+  app.get('/me/commission-proposals', auth, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+    const body: CommissionProposalListResponse = { proposals: await listOwnProposals(ports, request.user.id) }
+    return reply.send(body)
+  })
+
+  for (const [answer, accept] of [
+    ['accept', true],
+    ['decline', false],
+  ] as const) {
+    app.post(`/me/commission-proposals/:activationId/${answer}`, auth, async (request, reply) => {
+      if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+      const params = proposalParams.safeParse(request.params)
+      if (!params.success) return sendError(reply, 'ACTIVATION_NOT_FOUND')
+      const result = await respondToProposal(ports, { activationId: params.data.activationId, userId: request.user.id, accept })
+      if (!result.ok) return sendError(reply, result.error)
+      const body: CommissionActivationResponse = { activation: result.value }
+      return reply.send(body)
+    })
+  }
 
   // R20: painel do barbeiro, só com os dados de quem pede.
   app.get('/me/dashboard', auth, async (request, reply) => {
