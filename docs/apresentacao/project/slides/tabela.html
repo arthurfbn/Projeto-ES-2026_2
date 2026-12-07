@@ -1,0 +1,33 @@
+<section id="tabela" class="numbered">
+<p class="eyebrow">TDD no core</p>
+<h2 class="title">Testar uma política vira preencher uma tabela</h2>
+<div class="split" style="grid-template-columns:1.45fr 1fr">
+<div class="code fade" style="--i:0">
+<p class="ln"><span class="k">it</span>.each([</p>
+<p class="ln">&#160;&#160;[48, 100],</p>
+<p class="ln">&#160;&#160;[24, 100],&#160;&#160;&#160;<span class="c">// “≥ 24h” inclusivo</span></p>
+<p class="ln">&#160;&#160;[23.99, 75],</p>
+<p class="ln">&#160;&#160;[12, 50],&#160;&#160;&#160;&#160;<span class="c">// 12h já é da faixa de 50%</span></p>
+<p class="ln">&#160;&#160;[6, 25],</p>
+<p class="ln">&#160;&#160;[1, 0],&#160;&#160;&#160;&#160;&#160;<span class="c">// “≤ 1h” inclusivo</span></p>
+<p class="ln">&#160;&#160;<span class="c">// … 13 casos no total</span></p>
+<p class="ln">])(<span class="s">'cancelando %sh antes recupera %s%%'</span>,</p>
+<p class="ln">&#160;&#160;(hours, expected) =&gt; {</p>
+<p class="ln">&#160;&#160;&#160;&#160;<span class="k">expect</span>(refundablePercentage({</p>
+<p class="ln">&#160;&#160;&#160;&#160;&#160;&#160;startsAt, bookedAt: bookedEarly,</p>
+<p class="ln">&#160;&#160;&#160;&#160;&#160;&#160;cancelledAt: before(hours),</p>
+<p class="ln">&#160;&#160;&#160;&#160;&#160;&#160;cancelledBy: <span class="s">'client'</span>,</p>
+<p class="ln">&#160;&#160;&#160;&#160;})).toBe(expected)</p>
+<p class="ln">&#160;&#160;})</p>
+</div>
+<div class="col">
+<div class="grid2" style="gap:20px">
+<div class="card rise" style="--i:1"><p class="num">13</p><p class="card-text">limites testados num bloco</p></div>
+<div class="card rise" style="--i:2"><p class="num">0</p><p class="card-text">mocks: nada a simular</p></div>
+</div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Vermelho, verde, refatorar</h3><p class="card-text">O teste nasce do critério de aceite e falha pelo motivo certo antes do código existir.</p></div>
+<div class="card rise" style="--i:4"><h3 class="card-title" style="font-size:30px">Bug corrigido = teste</h3><p class="card-text">Bug achado em revisão ganha primeiro um teste que o reproduz.</p></div>
+</div>
+</div>
+<aside>TDD (1 min). Como a regra é pura, testar cada faixa e cada limite é preencher uma tabela: são 13 casos num único it.each, incluindo os limites inclusivos (24h, 12h, 6h, 1h), sem nenhum mock. O ciclo foi RED → GREEN → REFACTOR: o teste nasce do critério de aceite (CA1 da spec 004) e falha antes do código. Regra do projeto: bug corrigido vem com um teste que o reproduz (ex.: a ordem de aceite da diária no #100, em que os dois testes novos falham na versão antiga).</aside>
+</section>

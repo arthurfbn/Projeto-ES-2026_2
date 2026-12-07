@@ -1,0 +1,14 @@
+<section id="piramide" class="numbered">
+<p class="eyebrow">Testes</p>
+<h2 class="title">Mais de 750 testes, a maioria de regra pura</h2>
+<div class="col" style="align-items:center;gap:14px">
+<div class="rise" style="--i:3;width:600px;background:#B83A2B;border-radius:16px;padding:22px 24px;box-sizing:border-box"><p class="lead" style="color:#FFFFFF;text-align:center"><b>E2E</b> · 3 jornadas · Playwright</p></div>
+<div class="rise" style="--i:2;width:940px;background:#C9973F;border-radius:16px;padding:22px 24px;box-sizing:border-box"><p class="lead" style="color:#17293F;text-align:center"><b>Integração · 173</b> · Postgres real, authz e webhook</p></div>
+<div class="rise" style="--i:1;width:1260px;background:#34507A;border-radius:16px;padding:22px 24px;box-sizing:border-box"><p class="lead" style="color:#F4EDE1;text-align:center"><b>Componentes web · 187</b> · Vue Test Utils + MSW</p></div>
+<div class="rise" style="--i:0;width:1580px;background:#17293F;border-radius:16px;padding:22px 24px;box-sizing:border-box"><p class="lead" style="color:#F4EDE1;text-align:center"><b>Unidade · 396</b> · 286 da API (209 no core) + 110 dos contratos</p></div>
+</div>
+<div class="spacer"></div>
+<p class="lead rise" style="--i:4">Mock só na fronteira externa (Stripe, ViaCEP); <b>nunca mock do Prisma</b>. Sem meta de cobertura: regra sem teste não entra.</p>
+<p class="source" style="margin-top:16px">Contagem de 04/12 em docs/metricas.md; atualizar na véspera com o que entrar até a release final.</p>
+<aside>Testes (1 min). A pirâmide do ADR-0008: a base são os testes de unidade (209 deles no core, escritos antes do código), depois componentes web com MSW simulando a API e o ViaCEP, depois integração contra um Postgres real (rotas via app.inject, matriz de autorização, constraints do banco, webhook) e, no topo, poucas jornadas E2E com Playwright num banco isolado. Mock só em fronteira externa; o Prisma nunca é mockado. CONFERIR: os números são de 04/12 (docs/metricas.md). Recontar com pnpm test e pnpm test:int na release final.</aside>
+</section>

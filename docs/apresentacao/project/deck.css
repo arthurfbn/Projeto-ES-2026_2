@@ -1,0 +1,230 @@
+/* Shavey — marca de docs/design-system.md: marinho, latão, papel, vermelho poste. */
+:root {
+  --navy: #17293F;
+  --navy-2: #22385A;
+  --navy-line: #34507A;
+  --brass: #C9973F;
+  --brass-light: #D9B26A;
+  --red: #B83A2B;
+  --paper: #F4EDE1;
+  --paper-soft: #D3CABC;
+  --card: #FFFFFF;
+  --line: #E2D6C2;
+  --muted: #4D5C6E;
+  --code-text: #ECE5D9;
+  --code-dim: #9FB0C4;
+}
+
+body {
+  font-family: 'Inter', Arial, sans-serif;
+  color: var(--navy);
+}
+
+section {
+  padding: 128px 128px 160px;
+  background: var(--paper);
+  counter-increment: page;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+section.dark { background: var(--navy); color: var(--paper); }
+section.accent { background: var(--brass); }
+
+/* número da página */
+section.numbered::after {
+  content: counter(page);
+  position: absolute;
+  right: 128px;
+  bottom: 64px;
+  font-size: 24px;
+  color: var(--muted);
+}
+section.dark.numbered::after { color: var(--paper-soft); }
+
+/* tipografia: 160 / 64 / 40 / 30 / 24 */
+.eyebrow {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--red);
+  margin: 0 0 16px;
+}
+.dark .eyebrow { color: var(--brass); }
+.accent .eyebrow { color: var(--navy); }
+
+.title {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 800;
+  font-size: 64px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+  margin: 0 0 48px;
+}
+.dark .title { color: var(--paper); }
+
+.lead {
+  font-size: 30px;
+  line-height: 1.4;
+  color: var(--muted);
+  margin: 0;
+}
+.dark .lead { color: var(--paper-soft); }
+.accent .lead { color: var(--navy); }
+
+.big {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 800;
+  font-size: 160px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: var(--navy);
+}
+.dark .big { color: var(--brass); }
+
+/* capa */
+.cover-row { display: flex; align-items: center; gap: 96px; flex: 1; }
+.cover-symbol { width: 260px; height: 353px; object-fit: contain; }
+.wordmark {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 800;
+  font-size: 160px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--paper);
+  margin: 0 0 32px;
+}
+.wordmark .y { color: var(--brass); }
+.cover-sub {
+  font-size: 40px;
+  line-height: 1.3;
+  color: var(--paper);
+  margin: 0 0 48px;
+  max-width: 1100px;
+}
+.cover-meta { font-size: 30px; line-height: 1.5; color: var(--paper-soft); margin: 0; }
+.cover-tag {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 600;
+  font-size: 30px;
+  color: var(--brass);
+  margin: 0 0 16px;
+}
+
+/* grades e cartões */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; }
+.grid4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 28px; }
+.split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 64px; align-items: start; }
+.split-even { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 24px; }
+.spacer { flex: 1; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 32px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dark .card { background: var(--navy-2); border-color: var(--navy-line); }
+.card.hl { border: 3px solid var(--brass); }
+
+.card-title {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--navy);
+  margin: 0;
+}
+.dark .card-title { color: var(--paper); }
+
+.card-text { font-size: 24px; line-height: 1.45; color: var(--muted); margin: 0; }
+.dark .card-text { color: var(--paper-soft); }
+
+.tag {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--red);
+  margin: 0;
+}
+.dark .tag { color: var(--brass); }
+
+.num {
+  font-family: 'Bricolage Grotesque', Georgia, sans-serif;
+  font-weight: 800;
+  font-size: 64px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+  margin: 0;
+}
+.dark .num { color: var(--brass); }
+
+/* listas */
+.list { font-size: 30px; line-height: 1.45; color: var(--muted); margin: 0; padding-left: 40px; }
+.list li { margin: 0 0 14px; }
+.dark .list { color: var(--paper-soft); }
+
+/* código */
+.code {
+  background: var(--navy);
+  border-radius: 20px;
+  padding: 32px 40px;
+  display: flex;
+  flex-direction: column;
+}
+.ln {
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  font-size: 24px;
+  line-height: 1.5;
+  color: var(--code-text);
+  margin: 0;
+  white-space: nowrap;
+}
+.ln .k { color: var(--brass-light); }
+.ln .c { color: var(--code-dim); }
+.ln .s { color: #F0B9AC; }
+.dark .code { background: #0F1E31; }
+
+/* etapas em linha (pipeline) */
+.steps { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.step {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--navy);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 14px 26px;
+  margin: 0;
+}
+.step.on { background: var(--navy); color: var(--paper); border-color: var(--navy); }
+.dark .step { background: var(--navy-2); color: var(--paper); border-color: var(--navy-line); }
+.arrow { width: 36px; height: 18px; background: var(--brass); }
+
+/* tabelas */
+.tbl { width: 100%; font-size: 26px; color: var(--navy); }
+.dark .tbl { color: var(--paper); }
+
+/* rodapé de fonte */
+.source { font-size: 24px; color: var(--muted); margin: 0; }
+.dark .source { color: var(--paper-soft); }
+
+/* chegada */
+.rise { animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(24px); }
+}
+.fade { animation: fadein 700ms ease both; animation-delay: calc(var(--i, 0) * 110ms); }
+@keyframes fadein {
+  from { opacity: 0; }
+}

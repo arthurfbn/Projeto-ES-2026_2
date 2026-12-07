@@ -1,0 +1,25 @@
+<section id="banco" class="numbered">
+<p class="eyebrow">Banco de dados</p>
+<h2 class="title">O banco também guarda a regra</h2>
+<div class="split" style="grid-template-columns:1.2fr 1fr">
+<div class="col">
+<div class="code fade" style="--i:0">
+<p class="ln"><span class="c">-- migration add_appointments</span></p>
+<p class="ln"><span class="k">ALTER TABLE</span> appointments</p>
+<p class="ln">&#160;&#160;<span class="k">ADD CONSTRAINT</span> appointments_no_overlap</p>
+<p class="ln">&#160;&#160;<span class="k">EXCLUDE USING</span> gist (</p>
+<p class="ln">&#160;&#160;&#160;&#160;barber_user_id <span class="k">WITH</span> =,</p>
+<p class="ln">&#160;&#160;&#160;&#160;tstzrange(starts_at, ends_at, <span class="s">'[)'</span>) <span class="k">WITH</span> &amp;&amp;</p>
+<p class="ln">&#160;&#160;) <span class="k">WHERE</span> (status <span class="k">IN</span></p>
+<p class="ln">&#160;&#160;&#160;&#160;(<span class="s">'pending'</span>, <span class="s">'confirmed'</span>, <span class="s">'in_progress'</span>));</p>
+</div>
+<p class="lead rise" style="--i:1">Duas pessoas clicando no mesmo horário: o core confere a agenda, e o Postgres garante que só uma reserva entra.</p>
+</div>
+<div class="col">
+<div class="card rise" style="--i:2"><h3 class="card-title" style="font-size:30px">Dinheiro e tempo</h3><p class="card-text">Centavos em inteiro; timestamptz em UTC, exibido em America/Sao_Paulo; preço congelado no agendamento.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Remarcação sem furo</h3><p class="card-text">A proposta mora no próprio agendamento; a EXCLUDE compara os dois intervalos como multirange.</p></div>
+<div class="card rise" style="--i:4"><h3 class="card-title" style="font-size:30px">Migrations sem drift</h3><p class="card-text">O CI compara schema e migrations; o Railway roda prisma migrate deploy a cada deploy.</p></div>
+</div>
+</div>
+<aside>Banco (1 min). A regra de não sobreposição está em dois lugares de propósito: o core calcula os horários livres, mas sob concorrência só o banco garante. A constraint EXCLUDE com tstzrange impede dois agendamentos ativos do mesmo barbeiro no mesmo intervalo; o mesmo recurso protege a disponibilidade entre barbearias. Se duas transações disputam o horário e dá deadlock, tentamos uma vez de novo e então devolvemos SLOT_NOT_AVAILABLE. Outras regras: dinheiro sempre em centavos inteiros, datas em timestamptz (UTC), preço congelado no agendamento. Na remarcação (spec 004), a EXCLUDE não compara duas tabelas, então o horário proposto fica no próprio agendamento e a constraint compara os dois intervalos da linha como um tstzmultirange: enquanto a proposta está pendente, os dois horários ficam reservados. Migrations seguem expand/contract quando uma coluna muda de forma, para um rollback não quebrar.</aside>
+</section>

@@ -1,0 +1,23 @@
+<section id="arquitetura" class="numbered">
+<p class="eyebrow">Arquitetura da API</p>
+<h2 class="title">Monólito modular, dependências para dentro</h2>
+<div class="split" style="grid-template-columns:1.25fr 1fr;align-items:stretch">
+<div class="col" style="gap:14px">
+<div class="card rise" style="--i:0;padding:22px 32px"><h3 class="card-title" style="font-size:30px">http</h3><p class="card-text">Rotas Fastify; entrada validada com os contratos Zod; erro do core vira status HTTP.</p></div>
+<x-shape kind="arrow-down" style="width:22px;height:40px;background:#C9973F;align-self:center"></x-shape>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+<div class="card rise" style="--i:1;padding:22px 32px"><h3 class="card-title" style="font-size:30px">app</h3><p class="card-text">Casos de uso: buscam dados pelas portas, chamam o core, persistem.</p></div>
+<div class="card rise" style="--i:2;padding:22px 32px;border-style:dashed"><h3 class="card-title" style="font-size:30px">adapters</h3><p class="card-text">Implementam as portas: Prisma, Stripe, Sentry.</p></div>
+</div>
+<x-shape kind="arrow-down" style="width:22px;height:40px;background:#C9973F;align-self:center"></x-shape>
+<div class="card rise" style="--i:3;padding:22px 32px;background:#17293F;border-color:#17293F"><h3 class="card-title" style="font-size:30px;color:#C9973F">core</h3><p class="card-text" style="color:#F4EDE1">Funções puras com as regras de negócio. Sem I/O, sem Prisma, sem Date.now().</p></div>
+</div>
+<div class="card rise" style="--i:4;gap:20px">
+<p class="tag">Um deploy, seis contextos</p>
+<div class="steps" style="gap:12px"><p class="step">identidade</p><p class="step">barbearias</p><p class="step">agenda</p><p class="step">pagamentos</p><p class="step">comissoes</p><p class="step">avisos</p></div>
+<p class="card-text">Cada módulo expõe só o seu <b>index.ts</b>. Nenhum módulo lê tabela de outro: a agenda pede o catálogo à barbearia por uma porta.</p>
+<p class="card-text">Microsserviços descartados: duas pessoas, três semanas, um banco.</p>
+</div>
+</div>
+<aside>Arquitetura (1 min). ADR-0003: um único deploy, dividido por contexto de negócio. Cada módulo tem core (funções puras), app (casos de uso e portas), adapters (implementações das portas) e http (rotas). As dependências apontam para dentro: http chama app, app chama core; adapters implementam portas definidas em app. Um módulo só importa o index.ts do outro e nunca acessa tabelas de outro módulo (ex.: a agenda pega serviços e preços da barbearia pela porta BookingCatalog). Alternativas descartadas: camadas globais (controllers/services/repositories) e microsserviços.</aside>
+</section>

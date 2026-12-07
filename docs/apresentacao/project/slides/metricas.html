@@ -1,0 +1,17 @@
+<section id="metricas" class="dark numbered">
+<p class="eyebrow">Métricas</p>
+<h2 class="title">DORA e SLO, medidos a partir do GitHub</h2>
+<div class="grid4">
+<div class="card rise" style="--i:0"><p class="num">3,8</p><p class="card-text">deploys por dia com deploy na develop (34 em 9 dias)</p></div>
+<div class="card rise" style="--i:1"><p class="num">13 h</p><p class="card-text">lead time mediano na develop, do PR aberto ao ar</p></div>
+<div class="card rise" style="--i:2"><p class="num">0 de 34</p><p class="card-text">deploys falhos na develop; na produção, 0 de 6 desde o primeiro verde</p></div>
+<div class="card rise" style="--i:3"><p class="num">5,5 h</p><p class="card-text">para restaurar a única falha de produção (19/11, montando a infra)</p></div>
+</div>
+<div class="spacer"></div>
+<div class="split-even">
+<div class="card rise" style="--i:4"><p class="tag">SLO de agendamento</p><p class="card-text" style="font-size:30px;color:#F4EDE1">95% das criações em menos de 500 ms. Medido: <b>p95 de 43 ms</b> um por vez e <b>92 ms</b> com 10 clientes no mesmo barbeiro.</p></div>
+<div class="card rise" style="--i:5"><p class="tag">O custo da release semanal</p><p class="card-text" style="font-size:30px;color:#F4EDE1">Lead time de produção de <b>5,5 dias</b>: de propósito, para a demo da semana ter uma versão estável.</p></div>
+</div>
+<p class="source" style="margin-top:20px">Fonte: docs/metricas.md (16/11 a 04/12), deploys do Railway registrados no GitHub; SLO medido localmente.</p>
+<aside>Métricas (1 min 30). As quatro métricas DORA saem dos deploys que o Railway registra no GitHub e dos PRs. Homologação: 34 deploys em 9 dias com deploy, lead time mediano de 13 h do PR aberto ao ar, nenhuma falha. Produção: 6 deploys com sucesso; as duas falhas foram em 18–19/11 montando a infraestrutura, e a de 19/11 foi restaurada em 5,5 h (faltava o script start). O lead time de produção (5,5 dias) é o custo consciente da release semanal. SLO declarado no ADR-0010: 95% das criações de agendamento abaixo de 500 ms. Medição local de 04/12: p95 de 43 ms um por vez e 92 ms com 10 clientes disputando o mesmo barbeiro; falta medir em produção. CONFERIR: atualizar os números com as releases da semana 3 se der tempo (o método está no fim de docs/metricas.md).</aside>
+</section>

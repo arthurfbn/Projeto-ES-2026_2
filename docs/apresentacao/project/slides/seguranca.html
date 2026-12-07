@@ -1,0 +1,13 @@
+<section id="seguranca" class="numbered">
+<p class="eyebrow">Segurança</p>
+<h2 class="title">Toda operação é escopada pela barbearia</h2>
+<div class="grid3">
+<div class="card rise" style="--i:0"><h3 class="card-title" style="font-size:30px">Sessão em cookie httpOnly</h3><p class="card-text">Nunca token em localStorage; o JavaScript da página não lê a sessão.</p></div>
+<div class="card rise" style="--i:1"><h3 class="card-title" style="font-size:30px">Vínculo conferido sempre</h3><p class="card-text">Cada rota de negócio recebe o barbershopId e confere o papel do usuário naquela barbearia.</p></div>
+<div class="card hl rise" style="--i:2"><h3 class="card-title" style="font-size:30px">Matriz de autorização</h3><p class="card-text">Um teste de integração cruza as rotas com cliente, barbeiro, gerente, outra barbearia e anônimo.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Entrada validada na borda</h3><p class="card-text">Zod em HTTP e variáveis de ambiente; webhook só com assinatura válida.</p></div>
+<div class="card rise" style="--i:4"><h3 class="card-title" style="font-size:30px">Segredos fora do código</h3><p class="card-text">Só nas variáveis da Vercel, do Railway e do GitHub; repositório público com secret scanning.</p></div>
+<div class="card rise" style="--i:5"><h3 class="card-title" style="font-size:30px">Logs sem dado sensível</h3><p class="card-text">pino em JSON com requestId; nunca senha, token, cookie ou cartão. Erros no Sentry.</p></div>
+</div>
+<aside>Segurança (1 min). Sessão por cookie httpOnly (ADR-0006), nunca token em localStorage. Toda operação de negócio é escopada por barbershopId e confere o vínculo do usuário com a barbearia. O destaque é a matriz de autorização (#79): um teste de integração que cruza cada rota com cada papel — cliente, barbeiro, gerente, gerente de outra barbearia e anônimo — e verifica o status esperado; o resultado está documentado em docs/seguranca/autorizacao-rotas.md. O repositório é público, então segredos só em variáveis de ambiente, com secret scanning e push protection do GitHub. Logs estruturados sem dado sensível.</aside>
+</section>
