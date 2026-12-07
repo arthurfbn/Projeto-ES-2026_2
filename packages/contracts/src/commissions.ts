@@ -108,6 +108,12 @@ export const commissionRuleSchema = z.object({
 
 export const commissionActivationStatusSchema = z.enum(['scheduled', 'active', 'ended'])
 
+/**
+ * R18b: automatic = valeu direto; pending = proposta aguardando o barbeiro; accepted/declined = respondida;
+ * expired = proposta sem resposta até o dia do início (caiu).
+ */
+export const commissionAcceptanceSchema = z.enum(['automatic', 'pending', 'accepted', 'declined', 'expired'])
+
 export const commissionActivationSchema = z.object({
   id: z.uuid(),
   rule: commissionRuleSchema,
@@ -117,7 +123,21 @@ export const commissionActivationSchema = z.object({
   status: commissionActivationStatusSchema,
   /** Das que valem hoje no mesmo escopo, esta é a que vence pela precedência (ADR-0025). */
   effective: z.boolean(),
+  acceptance: commissionAcceptanceSchema,
 })
+
+/**
+ * R18c: GET /me/commission-proposals (propostas pendentes do barbeiro, em todas as barbearias) e
+ * POST /me/commission-proposals/:activationId/accept | /decline.
+ */
+export const commissionProposalSchema = z.object({
+  activation: commissionActivationSchema,
+  membershipId: z.uuid(),
+  barbershop: z.object({ id: z.uuid(), name: z.string() }),
+  /** Último dia para responder (o dia do início, inclusive). */
+  respondBy: z.string(),
+})
+export const commissionProposalListResponseSchema = z.object({ proposals: z.array(commissionProposalSchema) })
 
 /** GET /barbershops/:barbershopId/commission-rules (catálogo, só gerente). */
 export const commissionRuleListResponseSchema = z.object({ rules: z.array(commissionRuleSchema) })
@@ -180,6 +200,8 @@ export const commissionErrorMessages = {
   INVALID_TIERS: tiersMessage,
   INVALID_DURATION: durationMessage,
   INVALID_WEEKDAYS: weekdaysMessage,
+  PROPOSAL_EXPIRED: 'O prazo para responder esta proposta já passou.',
+  NOT_PENDING: 'Esta proposta já foi respondida.',
   START_IN_PAST: 'A ativação começa hoje ou depois: o que já foi lançado não é recalculado.',
   INVALID_VALIDITY: 'O fim precisa ser no início da ativação ou depois dele.',
   ALREADY_ENDED: 'Esta ativação já foi encerrada.',
@@ -199,6 +221,9 @@ export type CommissionRuleResponse = z.infer<typeof commissionRuleResponseSchema
 export type CommissionActivationListResponse = z.infer<typeof commissionActivationListResponseSchema>
 export type CommissionActivationsResponse = z.infer<typeof commissionActivationsResponseSchema>
 export type CommissionActivationResponse = z.infer<typeof commissionActivationResponseSchema>
+export type CommissionAcceptance = z.infer<typeof commissionAcceptanceSchema>
+export type CommissionProposal = z.infer<typeof commissionProposalSchema>
+export type CommissionProposalListResponse = z.infer<typeof commissionProposalListResponseSchema>
 export type CommissionEntry = z.infer<typeof commissionEntrySchema>
 export type CommissionEntryListResponse = z.infer<typeof commissionEntryListResponseSchema>
 export type CommissionEntriesQuery = z.input<typeof commissionEntriesQuerySchema>
