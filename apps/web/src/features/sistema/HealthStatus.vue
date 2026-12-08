@@ -14,34 +14,26 @@ const label = computed(() => {
 const healthy = computed(() => data.value?.status === 'ok')
 </script>
 
+<!-- Rodapé discreto da página inicial: serve para acordar e conferir a API do plano gratuito. -->
 <template>
-  <section
-    class="rounded-xl border bg-card p-4 text-card-foreground"
+  <footer
+    class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-4 text-sm text-muted-foreground"
     aria-live="polite"
   >
-    <h2 class="text-lg font-extrabold">
-      Status do sistema
-    </h2>
-    <p
-      class="mt-1"
-      :class="healthy ? 'text-foreground' : 'text-muted-foreground'"
-      data-testid="health-label"
-    >
-      {{ label }}
-    </p>
-    <p
-      v-if="data"
-      class="mt-1 text-sm text-muted-foreground"
-    >
-      Versão {{ data.version }}
-    </p>
+    <span
+      class="size-2 shrink-0 rounded-full"
+      :class="healthy ? 'bg-foreground' : isPending ? 'bg-muted-foreground' : 'bg-destructive'"
+      aria-hidden="true"
+    />
+    <span data-testid="health-label">{{ label }}</span>
+    <span v-if="data">· Versão {{ data.version }}</span>
     <button
       v-if="isError"
       type="button"
-      class="mt-3 h-11 rounded-md bg-primary px-4 font-display font-extrabold text-primary-foreground"
+      class="h-11 rounded-md border px-3 font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       @click="refetch()"
     >
       Tentar de novo
     </button>
-  </section>
+  </footer>
 </template>
