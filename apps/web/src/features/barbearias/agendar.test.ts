@@ -105,6 +105,20 @@ describe('agendar pagando no local (R9–R11)', () => {
     expect(summary).toContain('seg 30/11 às 10:00')
   })
 
+  it('spec 004, R4: antes de confirmar, mostra a política de cancelamento para o horário e a forma de pagamento', async () => {
+    api()
+    const wrapper = await openBooking()
+
+    await slotButton(wrapper, '10:00')?.trigger('click')
+    const policy = () => wrapper.get('[data-testid="cancellation-policy"]').text()
+
+    expect(policy()).toContain('Cancelar é sem custo até 1h antes do horário')
+    expect(policy()).toContain('vira cobrança em aberto')
+
+    await wrapper.get('input[value="online"]').setValue(true)
+    expect(policy()).toContain('O reembolso devolve a parte recuperável do serviço e a gorjeta inteira')
+  })
+
   it('CA7: confirma pagando no local e mostra o horário marcado', async () => {
     const requests: unknown[] = []
     api({ requests })
