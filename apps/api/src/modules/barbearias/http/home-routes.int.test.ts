@@ -100,7 +100,7 @@ describe('GET /me: o que o Início mostra (R5, R6; ADR-0022)', () => {
 
     expect(body.managedBarbershops).toEqual([{ id: navalha, name: 'Navalha' }])
     expect(body.memberships).toEqual([
-      { id: expect.any(String), barbershopId: capital, barbershopName: 'Capital' },
+      { id: expect.any(String), barbershopId: capital, barbershopName: 'Capital', kind: 'fixed' },
     ])
   })
 

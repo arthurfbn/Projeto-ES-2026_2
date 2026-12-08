@@ -52,6 +52,7 @@ const shop: BarbershopResponse = {
 const membership = (id: string, userId: string, name: string): Membership => ({
   id,
   barber: { id: userId, name },
+  kind: 'fixed',
   hiredAt: '2026-11-21T13:00:00.000Z',
   isExclusive: false,
   acceptsAppointments: true,
@@ -105,7 +106,7 @@ const activation = (rule: CommissionRule, overrides: Partial<CommissionActivatio
   startsOn: '2026-12-01',
   endsOn: rule.durationDays ? '2026-12-31' : null,
   status: 'active',
-  effective: true,
+  effective: true, acceptance: 'automatic',
   ...overrides,
 })
 
@@ -359,8 +360,8 @@ describe('comissão do barbeiro na Equipe (R18a)', () => {
     const calls = managerApi({
       rules: [padrao, fimDeAno],
       activations: [
-        activation(fimDeAno, { id: activationIds.fimDeAno, effective: true }),
-        activation(padrao, { id: activationIds.padrao, effective: false }),
+        activation(fimDeAno, { id: activationIds.fimDeAno, effective: true, acceptance: 'automatic' }),
+        activation(padrao, { id: activationIds.padrao, effective: false, acceptance: 'automatic' }),
       ],
     })
     const wrapper = await openShop()

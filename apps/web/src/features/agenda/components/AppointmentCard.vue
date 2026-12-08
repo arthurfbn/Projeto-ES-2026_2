@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import type { ScheduleAppointment, ScheduleRole } from '@shavey/contracts'
+import type { Review, ScheduleAppointment, ScheduleRole } from '@shavey/contracts'
 import { formatTime } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
 import { statusLabel } from '../labels'
 import AttendanceActions from './AttendanceActions.vue'
+import CancelAction from './CancelAction.vue'
+import ProposalNotice from './ProposalNotice.vue'
+import RescheduleAction from './RescheduleAction.vue'
+import ReviewPanel from './ReviewPanel.vue'
 
 /**
  * Um agendamento na Agenda (R12) ou na agenda da barbearia (R15). Com `role`, mostra se a pessoa
@@ -14,6 +18,8 @@ defineProps<{
   role?: ScheduleRole
   /** Barbeiro do agendamento ou gerente: mostra iniciar, não compareceu e concluir (R13). */
   actionable?: boolean
+  /** R19: avaliação do atendimento, na Agenda (ausente = a tela não trata avaliação). */
+  review?: Review | null
 }>()
 </script>
 
@@ -84,9 +90,28 @@ defineProps<{
         {{ formatCents(appointment.priceCents) }} · {{ appointment.paymentMethod === 'on_site' ? 'no local' : 'online' }}
       </span>
     </p>
+    <ProposalNotice
+      :appointment="appointment"
+      :role="role"
+    />
     <AttendanceActions
       v-if="actionable"
       :appointment="appointment"
+    />
+    <RescheduleAction
+      v-if="role === 'client' || (role === 'barber' && !appointment.proposal)"
+      :appointment="appointment"
+      :mode="role === 'client' ? 'client' : 'proposal'"
+    />
+    <CancelAction
+      v-if="actionable || role === 'client'"
+      :appointment="appointment"
+    />
+    <ReviewPanel
+      v-if="role && review !== undefined && appointment.status === 'completed'"
+      :appointment-id="appointment.id"
+      :role="role"
+      :review="review"
     />
   </article>
 </template>

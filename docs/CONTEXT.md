@@ -43,14 +43,14 @@ _Evitar_: vitrine, perfil da barbearia
 Carrossel no Início com as barbearias onde o cliente já agendou, da mais recente para a mais antiga. Favoritar barbearia fica para depois.
 
 **Agenda** (Schedule)
-Item da navbar com os agendamentos do usuário: os que ele marcou **como cliente** e os que ele atende **como barbeiro**, sempre com diferença visual nítida entre os dois. "Meus agendamentos", no Início, abre a Agenda só com os de cliente.
+Item da navbar com os agendamentos do usuário: os que ele marcou **como cliente** e os que ele atende **como barbeiro**, sempre com diferença visual nítida entre os dois. "Meus agendamentos", no Início, abre a Agenda só com os de cliente. Mostra **Próximos** (de hoje em diante) e **Anteriores** (os que começaram antes de hoje, do mais recente ao mais antigo, até os 50 últimos); é pelos anteriores que o cliente avalia um atendimento de outro dia (04/12).
 
 **Cliente** (Client)
 Perfil de quem agenda e recebe serviços em qualquer barbearia.
 _Evitar_: customer, consumidor
 
 **Barbeiro** (Barber)
-Perfil de quem presta serviços numa barbearia, por **vínculo** (fixo) ou por **diária** (avulso). Quem trabalha sozinho cria a própria barbearia e é gerente e barbeiro dela.
+Perfil de quem presta serviços numa barbearia, por **vínculo** (fixo) ou por **diária** (avulso, num vínculo do tipo diária; ADR-0026). Quem trabalha sozinho cria a própria barbearia e é gerente e barbeiro dela.
 _Evitar_: profissional, funcionário, cabeleireiro, autônomo
 
 **Gerente** (Manager)
@@ -75,7 +75,7 @@ Proposta feita por um gerente para que um usuário **já cadastrado** (identific
 _Evitar_: solicitação, pedido
 
 **Vínculo** (BarberMembership)
-Relação formal entre barbeiro e barbearia, criada quando o barbeiro **aceita o convite**: data de contratação, aprovado por quem (gerente que convidou), **exclusividade**, **turno permitido**, se aceita agendamentos, se está ativo, e os **serviços do barbeiro**. Base da formalização do trabalho (ODS 8, meta 8.3). Desativar o vínculo cancela todos os agendamentos futuros dele naquela barbearia (cancelamento pela barbearia: reembolso integral).
+Relação formal entre barbeiro e barbearia, criada quando o barbeiro **aceita o convite**. Tem um **tipo**: **fixo** (o vínculo de sempre) ou **diária** (criado pelo aceite de uma diária, ADR-0026). O fixo traz data de contratação, aprovado por quem (gerente que convidou), **exclusividade**, **turno permitido**, se aceita agendamentos, se está ativo, e os **serviços do barbeiro**. Base da formalização do trabalho (ODS 8, meta 8.3). Desativar o vínculo cancela todos os agendamentos futuros dele naquela barbearia (cancelamento pela barbearia: reembolso integral).
 
 **Exclusividade** (Exclusivity)
 Compromisso do barbeiro de atender só naquela barbearia. Vem proposta no convite de vínculo e só vale se o barbeiro aceitar. Se ele já tiver vínculos em outras barbearias, para aceitar precisa sair delas (desativando esses vínculos, com os cancelamentos de agenda que isso traz). Enquanto o vínculo exclusivo estiver ativo, ele não pode ter outro vínculo, disponibilidade, turno ou diária em outra barbearia, nem fechar a agenda para aceitar uma diária. Gerente e barbeiro podem, de comum acordo, retirar a exclusividade depois. Futuro: o gerente poderá permitir diárias num vínculo exclusivo. Diária nunca é exclusiva.
@@ -86,7 +86,7 @@ Janelas semanais (dia da semana, início, fim) que o gerente **pode** definir no
 _Evitar_: expediente, jornada
 
 **Diária** (Gig)
-Trabalho avulso de um barbeiro numa barbearia, sem vínculo: uma data e um período (ex.: sáb 09:00–18:00), com a **regra de comissão** proposta pelo gerente no convite. Nasce de um convite de diária aceito pelo barbeiro; ao aceitar, o período vira disponibilidade dele naquela barbearia naquela data. Se o período conflitar com a agenda dele em outra barbearia, o aceite leva a uma tela de conflitos: ele recusa o convite ou **fecha a agenda** nas outras barbearias só no intervalo que conflita (cancelando os agendamentos desse intervalo).
+Trabalho avulso de um barbeiro numa barbearia: **uma data** e um período no mesmo dia (ex.: sáb 09:00–18:00), com uma **regra de comissão do catálogo** escolhida pelo gerente no convite. Nasce de um convite de diária aceito pelo barbeiro e vive num **vínculo do tipo diária**, não exclusivo, reaproveitado nas diárias seguintes na mesma barbearia (ADR-0026). Ao aceitar: o período vira disponibilidade dele naquela data, ele passa a fazer todos os serviços ativos da barbearia pelo preço dela, e a regra é ativada só naquele dia. Quem tem vínculo fixo na barbearia (ativo ou inativo) não recebe convite de diária. Se o período conflitar com a agenda dele em outra barbearia — disponibilidade que cruza o período ou agendamento dentro dele —, o aceite leva à **tela de conflitos**: ele recusa o convite ou **fecha a agenda** nas outras barbearias só no intervalo que conflita (cancelando os agendamentos desse intervalo com 100%).
 _Evitar_: freela, bico, plantão
 
 **Disponibilidade** (BarberAvailability)
@@ -117,7 +117,7 @@ Reserva de um serviço com um barbeiro, numa barbearia, num intervalo de tempo. 
 _Evitar_: reserva, booking, marcação, horário
 
 **Antecedência** (Lead time)
-Tempo entre o momento em que o agendamento foi feito (ou remarcado pela última vez) e o horário marcado. Determina se a política de cancelamento por faixas se aplica.
+Tempo entre o momento em que o agendamento foi feito (ou em que o cliente aceitou a última proposta de remarcação do barbeiro) e o horário marcado. A remarcação feita pelo próprio cliente não muda esse momento. Determina se a política de cancelamento por faixas se aplica.
 
 **Status do agendamento** (AppointmentStatus)
 - `pendente` (pending): escolheu pagar online e ainda não pagou; o horário fica reservado até a sessão de pagamento expirar (30 min).
@@ -127,7 +127,7 @@ Tempo entre o momento em que o agendamento foi feito (ou remarcado pela última 
 - `não compareceu` (no_show): só a partir de `confirmado`, marcado por barbeiro/gerente após o horário.
 
 **Remarcação** (Reschedule)
-Troca do horário de um agendamento, mantendo serviço, preço congelado e pagamento, sempre sem conflito de agenda. **Pelo cliente**: livre até 1h antes do horário. **Pelo barbeiro**: vira uma **proposta de remarcação** que o cliente aceita ou recusa; enquanto pendente, o novo horário fica reservado e o original continua valendo; recusada ou sem resposta até o horário original, a proposta cai.
+Troca do horário de um agendamento, mantendo serviço, preço congelado e pagamento, sempre sem conflito de agenda. **Pelo cliente**: livre até 1h antes do horário. **Pelo barbeiro**: vira uma **proposta de remarcação** que o cliente aceita ou recusa; o cliente recebe um aviso; enquanto pendente, o novo horário fica reservado e o original continua valendo; recusada, sem resposta até o horário original ou o proposto (o que vier primeiro), ou com o horário proposto dentro de um fechamento de agenda, a proposta cai.
 _Evitar_: reagendamento, troca
 
 **Não comparecimento** (NoShow)
@@ -144,13 +144,14 @@ _Evitar_: transação, cobrança
 Valor extra pago ao barbeiro, separado do preço do serviço; não entra na base de comissão. Opcional: no **online**, o cliente informa antes de ir ao pagamento e o Stripe cobra preço + gorjeta; **no local**, é registrada ao concluir (ADR-0023).
 
 **Cancelamento** (Cancellation)
-Encerramento de um agendamento antes do atendimento, registrando quem cancelou e quando. Todo cancelamento gera um **aviso** aos gerentes da barbearia.
+Encerramento de um agendamento antes do horário marcado, registrando quem cancelou e quando. Todo cancelamento gera um **aviso** aos gerentes da barbearia e, se quem cancelou foi o barbeiro ou um gerente, também ao cliente.
 
 **Política de cancelamento** (CancellationPolicy)
 Percentual **recuperável** pelo cliente:
 | Cancelado por | Quando | Recuperável |
 |---|---|---|
-| Barbeiro, gerente ou expiração | qualquer momento | 100% |
+| Qualquer um, agendamento `pendente` (online não pago) | antes do horário | 100% (sem cobrança) |
+| Barbeiro, gerente ou expiração | antes do horário | 100% |
 | Cliente | ≥ 24h antes | 100% |
 | Cliente (agendamento feito com ≥ 24h de antecedência) | 24h–12h antes | 75% |
 | Cliente (idem) | 12h–6h antes | 50% |
@@ -216,7 +217,7 @@ Do barbeiro: faturamento gerado, comissão, gorjetas, margem, ticket médio, mé
 ### Avisos
 
 **Aviso** (Notice)
-Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
+Mensagem dentro do sistema para um usuário (convite recebido, cancelamento na barbearia que gerencia ou de um agendamento seu pela barbearia, proposta de remarcação do barbeiro, mudança de nome ou de endereço da barbearia em que tem agendamento futuro, comissão nova que o favorece ou proposta de comissão a responder), com indicação de não lidos. Sem e-mail ou push no MVP (ADR-0010).
 _Evitar_: notificação, alerta
 
 **Assinatura** (Subscription) — fora do MVP

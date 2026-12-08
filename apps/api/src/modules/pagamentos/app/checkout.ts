@@ -15,7 +15,7 @@ export const CHECKOUT_TTL_MS = 31 * 60_000
  * o provedor falhar, o pagamento fica `failed` e quem chamou cancela o agendamento.
  */
 export async function startCheckout(
-  ports: PaymentPorts & { gateway: PaymentGateway | null },
+  ports: Pick<PaymentPorts, 'payments' | 'clock'> & { gateway: PaymentGateway | null },
   input: {
     barbershopId: string
     appointmentId: string

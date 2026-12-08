@@ -1,17 +1,15 @@
 import { fail, ok, type Result } from '../../../shared/result'
+import type { NewReview } from '../core/review'
 import { scheduleOf, type ScheduleRole } from '../core/schedule'
 import { saoPauloDate, saoPauloDayBounds } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 
-/** Agendamento com os nomes que a Agenda mostra (barbearia, serviço, barbeiro e cliente). */
-export type LabeledAppointment = AppointmentRecord & {
-  barbershopName: string
-  serviceName: string
-  barberName: string
-  clientName: string
-}
+type Labels = { barbershopName: string; serviceName: string; barberName: string; clientName: string }
 
-async function withLabels(ports: AgendaPorts, appointments: AppointmentRecord[]): Promise<LabeledAppointment[]> {
+/** Agendamento com os nomes que a Agenda mostra (barbearia, serviço, barbeiro e cliente). */
+export type LabeledAppointment = AppointmentRecord & Labels
+
+export async function withLabels<T extends AppointmentRecord>(ports: AgendaPorts, appointments: T[]): Promise<(T & Labels)[]> {
   const unique = (values: string[]) => [...new Set(values)]
   const [labels, names] = await Promise.all([
     ports.catalog.labels({
@@ -31,17 +29,36 @@ async function withLabels(ports: AgendaPorts, appointments: AppointmentRecord[])
   }))
 }
 
+/** Quantos agendamentos anteriores a Agenda mostra (os mais recentes; contrato PAST_APPOINTMENTS_LIMIT). */
+const PAST_LIMIT = 50
+
+export type MyScheduleEntry = LabeledAppointment & { role: ScheduleRole; review: NewReview | null }
+
 /**
- * R12: a Agenda do usuário, de hoje (São Paulo) em diante: os que marcou como cliente e os que
- * atende como barbeiro. `only: 'client'` = "Meus agendamentos".
+ * R12, R19: a Agenda do usuário: os que marcou como cliente e os que atende como barbeiro, com a
+ * avaliação de cada um. Sem `past`, de hoje (São Paulo) em diante, do mais cedo ao mais tarde; com
+ * `past`, os que começaram antes de hoje, do mais recente ao mais antigo (decisão de 04/12: é por
+ * eles que o cliente avalia um atendimento de outro dia). `only: 'client'` = "Meus agendamentos".
  */
 export async function mySchedule(
   ports: AgendaPorts,
-  input: { userId: string; only?: ScheduleRole },
-): Promise<(LabeledAppointment & { role: ScheduleRole })[]> {
+  input: { userId: string; only?: ScheduleRole; past?: boolean },
+): Promise<MyScheduleEntry[]> {
   const today = saoPauloDayBounds(saoPauloDate(ports.clock.now()))
-  const appointments = await ports.appointments.listForUser({ userId: input.userId, from: today.from })
-  return scheduleOf(await withLabels(ports, appointments), input.userId, input.only)
+  await ports.appointments.clearExpiredProposals(ports.clock.now())
+  const appointments = input.past
+    ? await ports.appointments.listPastForUser({ userId: input.userId, before: today.from, limit: PAST_LIMIT })
+    : await ports.appointments.listForUser({ userId: input.userId, from: today.from })
+
+  const [labeled, reviews] = await Promise.all([
+    withLabels(ports, appointments),
+    ports.appointments.reviewsFor(appointments.map((appointment) => appointment.id)),
+  ])
+  const entries = scheduleOf(labeled, input.userId, input.only).map((entry) => ({
+    ...entry,
+    review: reviews.get(entry.id) ?? null,
+  }))
+  return input.past ? entries.reverse() : entries
 }
 
 /** R15: a agenda da barbearia num dia (todos os barbeiros), só para o gerente. */
@@ -51,6 +68,7 @@ export async function barbershopSchedule(
 ): Promise<Result<LabeledAppointment[], 'NOT_A_MANAGER'>> {
   if (!(await ports.catalog.isManager(input))) return fail('NOT_A_MANAGER')
   const day = saoPauloDayBounds(input.date)
+  await ports.appointments.clearExpiredProposals(ports.clock.now())
   return ok(await withLabels(ports, await ports.appointments.listForBarbershop({ barbershopId: input.barbershopId, ...day })))
 }
 

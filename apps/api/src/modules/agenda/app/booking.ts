@@ -1,12 +1,20 @@
 import { fail, ok, type Result } from '../../../shared/result'
 import { planAppointment, type PaymentMethod } from '../core/booking'
+import { applyClientBlocks } from '../core/blocks'
+import { checkClientDebt } from '../core/debt'
 import { saoPauloDate } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 import { loadBookingContext } from './slots'
 
 export type BookedAppointment = AppointmentRecord & { barberName: string; checkoutUrl: string | null }
 
-type BookingError = 'SERVICE_NOT_FOUND' | 'SLOT_NOT_AVAILABLE' | 'PAYMENT_UNAVAILABLE' | 'INVALID_TIP'
+type BookingError =
+  | 'SERVICE_NOT_FOUND'
+  | 'SLOT_NOT_AVAILABLE'
+  | 'PAYMENT_UNAVAILABLE'
+  | 'INVALID_TIP'
+  | 'CLIENT_HAS_OPEN_CHARGES'
+  | 'CLIENT_BLOCKED'
 
 /**
  * R9–R11: o cliente agenda um horário livre, com um barbeiro ou com "qualquer barbeiro". O core
@@ -28,10 +36,22 @@ export async function bookAppointment(
     webBaseUrl: string
   },
 ): Promise<Result<BookedAppointment, BookingError>> {
+  // Spec 004, R8: quem tem cobrança em aberto não agenda em nenhuma barbearia.
+  const debt = checkClientDebt(await ports.debts.openChargesCentsOf(input.clientUserId))
+  if (!debt.ok) return debt
+
   const context = await loadBookingContext(ports, { ...input, date: saoPauloDate(input.startsAt) })
   if (!context) return fail('SERVICE_NOT_FOUND')
 
-  const plan = planAppointment({ ...context, ...input, now: ports.clock.now() })
+  // Spec 004, R10: bloqueado pela barbearia não agenda nela; pelo barbeiro, não agenda com ele.
+  const allowed = applyClientBlocks({
+    barbers: context.barbers,
+    requestedMembershipId: input.membershipId,
+    blocks: await ports.debts.blocksFor({ clientUserId: input.clientUserId, barbershopId: input.barbershopId }),
+  })
+  if (!allowed.ok) return allowed
+
+  const plan = planAppointment({ ...context, barbers: allowed.value, ...input, now: ports.clock.now() })
   if (!plan.ok) return plan
   const barber = context.barbers.find((candidate) => candidate.membershipId === plan.value.membershipId)
   if (!barber) return fail('SLOT_NOT_AVAILABLE')
@@ -42,6 +62,7 @@ export async function bookAppointment(
     clientUserId: input.clientUserId,
     barberUserId: barber.userId,
     serviceId: input.serviceId,
+    bookedAt: ports.clock.now(),
   })
   if (!created.ok) return created
   const appointment = created.value
@@ -57,7 +78,15 @@ export async function bookAppointment(
     cancelUrl: `${input.webBaseUrl}/barbearias/${input.barbershopId}/pagina`,
   })
   if (!checkout.ok) {
-    await ports.appointments.transition({ appointmentId: appointment.id, from: 'pending', to: 'cancelled' })
+    // O pagamento online não abriu: cancelado pelo sistema, com 100% (spec 004, R2), e o horário volta a ficar livre.
+    await ports.appointments.cancel({
+      appointmentId: appointment.id,
+      from: 'pending',
+      cancelledAt: ports.clock.now(),
+      cancelledBy: 'system',
+      cancelledByUserId: null,
+      refundablePercentage: 100,
+    })
     return checkout
   }
   return ok({ ...appointment, barberName: barber.name, checkoutUrl: checkout.value.checkoutUrl })

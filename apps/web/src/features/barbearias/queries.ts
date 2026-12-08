@@ -5,6 +5,7 @@ import type {
   CreateAppointmentRequest,
   CreateAvailabilityRequest,
   CreateBarbershopRequest,
+  CreateGigInvitationRequest,
   CreateInvitationRequest,
   CreateServiceRequest,
   SetBarberServiceRequest,
@@ -33,7 +34,9 @@ import {
   searchBarbershops,
   fetchOwnMembership,
   fetchReceivedInvitations,
+  fetchGigConflicts,
   fetchSentInvitations,
+  inviteToGig,
   fetchServices,
   inviteToBarbershop,
   removeAvailability,
@@ -160,6 +163,15 @@ export function useInviteToBarbershop(barbershopId: MaybeRefOrGetter<string>) {
   })
 }
 
+/** R17: gerente convida para uma diária; o convite entra na lista de pendentes. */
+export function useInviteToGig(barbershopId: MaybeRefOrGetter<string>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CreateGigInvitationRequest) => inviteToGig(toValue(barbershopId), input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: sentInvitationsQueryKey(toValue(barbershopId)) }),
+  })
+}
+
 /** R13: convites pendentes enviados pela barbearia (visão do gerente). */
 export function useSentInvitations(barbershopId: MaybeRefOrGetter<string>) {
   return useQuery({
@@ -197,12 +209,19 @@ export function useDeclineInvitation() {
   })
 }
 
+/** R18: confere, ao clicar em aceitar uma diária, o que ela cruza na agenda (sem cache: a agenda muda). */
+export function useGigConflicts() {
+  return useMutation({ mutationFn: (invitationId: string) => fetchGigConflicts(invitationId) })
+}
+
 export function useAcceptInvitation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ invitationId, confirmLeave }: { invitationId: string; confirmLeave?: boolean }) =>
-      acceptInvitation(invitationId, confirmLeave),
+    mutationFn: ({ invitationId, ...options }: { invitationId: string; confirmLeave?: boolean; closeConflicts?: boolean }) =>
+      acceptInvitation(invitationId, options),
     onSuccess: async (accepted) => {
+      // Diária com a agenda fechada em outras barbearias: agendamentos e disponibilidades também mudaram.
+      if (accepted.kind === 'gig') return queryClient.invalidateQueries()
       // Novo perfil: a lista de convites, a barbearia e os perfis do /me mudam.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: receivedInvitationsQueryKey }),

@@ -25,6 +25,7 @@ export async function getOwnMembership(
 
   return ok({
     id: found.id,
+    kind: found.kind,
     hiredAt: found.hiredAt,
     isExclusive: found.isExclusive,
     acceptsAppointments: found.acceptsAppointments,

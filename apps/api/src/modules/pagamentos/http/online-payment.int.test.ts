@@ -10,7 +10,8 @@ import { buildApp } from '../../../app'
 import { fixedClock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createCommissionLedger } from '../../comissoes'
-import { createAgendaModule, createAppointmentPaymentState } from '../../agenda'
+import { createAgendaModule, createAppointmentPaymentState, createAppointmentSummaries } from '../../agenda'
+import { createNoticePublisher } from '../../avisos'
 import { createBarbershopProfilesQuery, createBarbershopsModule, createBookingCatalog } from '../../barbearias'
 import { createIdentityModule, createUserDirectory, SESSION_COOKIE } from '../../identidade'
 import { createOnlineCheckout, createPaymentsModule, createStripeEventParser, type PaymentGateway } from '../index'
@@ -36,6 +37,8 @@ function fakeGateway(options: { fail?: boolean } = {}) {
       if (options.fail) throw new Error('Stripe fora do ar')
       return { providerSessionId: `cs_test_${calls.length}`, checkoutUrl: `https://checkout.stripe.test/pay/${request.paymentId}` }
     },
+    async refund() {},
+    async expireCheckout() {},
   }
   return { gateway, calls }
 }
@@ -63,13 +66,19 @@ async function makeApp(options: { gateway?: PaymentGateway | null; parser?: bool
         catalog: createBookingCatalog(db),
         users,
         checkout: createOnlineCheckout({ db, clock, gateway: options.gateway ?? null }),
+        notices: createNoticePublisher(db),
         commissions: createCommissionLedger(db),
       }),
       createPaymentsModule({
         db,
         clock,
         parsers: { stripe: options.parser === false ? null : createStripeEventParser(webhookSecret) },
-        appointments: createAppointmentPaymentState(db),
+        appointments: createAppointmentPaymentState(db, clock),
+        summaries: createAppointmentSummaries({ db, catalog: createBookingCatalog(db) }),
+        requireUser: identity.requireUser,
+        catalog: createBookingCatalog(db),
+        users,
+        gateway: options.gateway ?? null,
       }),
     ],
   })

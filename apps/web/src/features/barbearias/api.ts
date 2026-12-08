@@ -1,5 +1,6 @@
 import {
   acceptInvitationResponseSchema,
+  gigConflictsResponseSchema,
   appointmentResponseSchema,
   slotsResponseSchema,
   type AppointmentResponse,
@@ -31,7 +32,9 @@ import {
   type PlatformService,
   type CreateAvailabilityRequest,
   type CreateBarbershopRequest,
+  type CreateGigInvitationRequest,
   type CreateInvitationRequest,
+  type GigConflict,
   type CreateServiceRequest,
   type Membership,
   type OwnMembership,
@@ -117,8 +120,27 @@ export async function fetchReceivedInvitations(signal?: AbortSignal): Promise<Re
 const invitationPath = (invitationId: string) => `/invitations/${encodeURIComponent(invitationId)}`
 
 /** R14c: `confirmLeave` confirma a saída das outras barbearias num convite exclusivo. */
-export function acceptInvitation(invitationId: string, confirmLeave = false): Promise<AcceptInvitationResponse> {
-  return apiPost(`${invitationPath(invitationId)}/accept`, { confirmLeave }, acceptInvitationResponseSchema)
+/** `closeConflicts`: na diária, fecha a agenda nas outras barbearias onde ela cruza o período (R18). */
+export function acceptInvitation(
+  invitationId: string,
+  options: { confirmLeave?: boolean; closeConflicts?: boolean } = {},
+): Promise<AcceptInvitationResponse> {
+  const body = { confirmLeave: options.confirmLeave ?? false, closeConflicts: options.closeConflicts ?? false }
+  return apiPost(`${invitationPath(invitationId)}/accept`, body, acceptInvitationResponseSchema)
+}
+
+/** R18: o que a diária atropela em outras barbearias (tela de conflitos). */
+export async function fetchGigConflicts(invitationId: string): Promise<GigConflict[]> {
+  return (await apiGet(`${invitationPath(invitationId)}/conflicts`, gigConflictsResponseSchema)).conflicts
+}
+
+/** R17: convite de diária (data, período e regra do catálogo). */
+export async function inviteToGig(
+  barbershopId: string,
+  input: CreateGigInvitationRequest,
+): Promise<SentInvitationResponse['invitation']> {
+  const path = `/barbershops/${encodeURIComponent(barbershopId)}/gig-invitations`
+  return (await apiPost(path, input, sentInvitationResponseSchema)).invitation
 }
 
 export function declineInvitation(invitationId: string): Promise<void> {

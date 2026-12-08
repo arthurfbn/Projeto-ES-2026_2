@@ -54,6 +54,19 @@ export function createAppRouter(queryClient: QueryClient, history: RouterHistory
         meta: { requiresAuth: true },
       },
       {
+        path: '/avisos',
+        name: 'notices',
+        component: () => import('@/features/avisos/pages/NoticesPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
+        // Painel do barbeiro e do gerente (spec 004, R20, R21).
+        path: '/painel',
+        name: 'dashboard',
+        component: () => import('@/features/painel/pages/DashboardPage.vue'),
+        meta: { requiresAuth: true },
+      },
+      {
         // Volta do pagamento online (R17): mostra "processando" até o webhook confirmar.
         path: '/pagamento/concluido',
         name: 'payment-return',

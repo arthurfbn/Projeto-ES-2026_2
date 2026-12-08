@@ -25,6 +25,9 @@ const toBody = (appointment: LabeledAppointment): ScheduleAppointment => ({
   durationMinutes: appointment.durationMinutes,
   paymentMethod: appointment.paymentMethod,
   status: appointment.status,
+  proposal: appointment.proposal
+    ? { startsAt: appointment.proposal.startsAt.toISOString(), endsAt: appointment.proposal.endsAt.toISOString() }
+    : null,
 })
 
 /**
@@ -46,9 +49,10 @@ export function registerScheduleRoutes(
     const entries = await mySchedule(ports, {
       userId: request.user.id,
       ...(query.data.como === 'cliente' ? { only: 'client' as const } : {}),
+      past: query.data.quando === 'anteriores',
     })
     const body: MyAppointmentsResponse = {
-      appointments: entries.map((entry) => ({ ...toBody(entry), role: entry.role })),
+      appointments: entries.map((entry) => ({ ...toBody(entry), role: entry.role, review: entry.review })),
     }
     return reply.send(body)
   })

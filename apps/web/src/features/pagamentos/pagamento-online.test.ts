@@ -171,6 +171,8 @@ describe('volta do pagamento (R17: o webhook confirma)', () => {
     paymentMethod: 'online',
     status,
     role: 'client',
+    proposal: null,
+    review: null,
   })
 
   it('mostra "processando" enquanto pendente e "confirmado" quando o webhook confirmar', async () => {
