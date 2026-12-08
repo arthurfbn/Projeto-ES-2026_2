@@ -12,7 +12,7 @@ import { createPrismaServiceRepository } from './adapters/prisma-service-reposit
 import { createPrismaInvitationRepository } from './adapters/prisma-invitation-repository'
 import { createPrismaDiscoveryQuery } from './adapters/prisma-discovery-query'
 import { registerDiscoveryRoutes } from './http/discovery-routes'
-import type { AvailabilityReader, BarbershopPorts, UserDirectory } from './app/ports'
+import type { AvailabilityReader, BarbershopPorts, GigPorts, UserDirectory } from './app/ports'
 import { registerAvailabilityRoutes } from './http/availability-routes'
 import { registerBarberServiceRoutes } from './http/barber-service-routes'
 import { registerInvitationRoutes } from './http/invitation-routes'
@@ -25,7 +25,7 @@ import { registerServiceRoutes } from './http/service-routes'
  * API pública do módulo barbearias (barbearia, gerência, vínculos, turno, disponibilidade, serviços,
  * serviços do barbeiro e convites).
  */
-export type { AvailabilityReader, UserDirectory } from './app/ports'
+export type { AvailabilityReader, GigPorts, UserDirectory } from './app/ports'
 
 /**
  * O que o Início mostra de barbearias, para o /me do módulo identidade (R5; ADR-0022). Criado à
@@ -48,6 +48,8 @@ export type BarbershopsModuleOptions = {
   users: UserDirectory
   /** Disponibilidade em vigor para o R21. Padrão: a do banco; testes podem trocar por um leitor próprio. */
   availability?: AvailabilityReader
+  /** Diária (ADR-0026): agenda, comissões e avisos. Sem ela, convite de diária responde "indisponível". */
+  gig?: GigPorts
 }
 
 export function createBarbershopsModule(options: BarbershopsModuleOptions) {
@@ -61,6 +63,7 @@ export function createBarbershopsModule(options: BarbershopsModuleOptions) {
     availability: options.availability ?? createPrismaAvailabilityReader(options.db, options.clock),
     availabilities: createPrismaAvailabilityRepository(options.db),
     users: options.users,
+    gig: options.gig ?? null,
     clock: options.clock,
   }
 

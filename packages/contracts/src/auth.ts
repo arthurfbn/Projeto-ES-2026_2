@@ -55,6 +55,8 @@ export const membershipSummarySchema = z.object({
   id: z.uuid(),
   barbershopId: z.uuid(),
   barbershopName: z.string(),
+  /** ADR-0026: vínculo fixo ou de diária. */
+  kind: z.enum(['fixed', 'gig']),
 })
 
 /**

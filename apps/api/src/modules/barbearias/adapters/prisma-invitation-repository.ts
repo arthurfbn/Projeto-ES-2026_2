@@ -1,19 +1,54 @@
 import type { Db } from '../../../shared/db/prisma'
+import { fail, ok } from '../../../shared/result'
 import type { InvitationRepository } from '../app/ports'
 import { saoPauloDate } from '../core/availability'
-import { toDbDate } from './prisma-availability-repository'
+import type { GigTerms, NewInvitation } from '../core/invitation'
+import { isOverlapViolation, toDbDate } from './prisma-availability-repository'
 
 const sentFields = { id: true, kind: true, isExclusive: true, status: true, expiresAt: true } as const
+
+const gigFields = { gigDate: true, gigStartMinute: true, gigEndMinute: true, commissionRuleId: true } as const
+
+const fromDbDate = (date: Date) => date.toISOString().slice(0, 10)
+
+type GigColumns = {
+  gigDate: Date | null
+  gigStartMinute: number | null
+  gigEndMinute: number | null
+  commissionRuleId: string | null
+}
+
+/** Colunas da diária -> termos (o CHECK garante todas ou nenhuma). */
+function toGig({ gigDate, gigStartMinute, gigEndMinute, commissionRuleId }: GigColumns): GigTerms | null {
+  if (!gigDate || gigStartMinute === null || gigEndMinute === null || !commissionRuleId) return null
+  return { date: fromDbDate(gigDate), startMinute: gigStartMinute, endMinute: gigEndMinute, commissionRuleId }
+}
+
+function withGig<T extends GigColumns>(row: T): Omit<T, keyof GigColumns> & { gig: GigTerms | null } {
+  const { gigDate, gigStartMinute, gigEndMinute, commissionRuleId, ...rest } = row
+  return { ...rest, gig: toGig({ gigDate, gigStartMinute, gigEndMinute, commissionRuleId }) }
+}
+
+function toInvitationData({ gig, ...invitation }: NewInvitation) {
+  if (!gig) return invitation
+  return {
+    ...invitation,
+    gigDate: toDbDate(gig.date),
+    gigStartMinute: gig.startMinute,
+    gigEndMinute: gig.endMinute,
+    commissionRuleId: gig.commissionRuleId,
+  }
+}
 
 /** Pendente e ainda válido em `now` (R12). */
 const openAt = (now: Date) => ({ status: 'pending' as const, expiresAt: { gt: now } })
 
 export function createPrismaInvitationRepository(db: Db): InvitationRepository {
   return {
-    create: (invitation) => db.invitation.create({ data: invitation, select: sentFields }),
+    create: (invitation) => db.invitation.create({ data: toInvitationData(invitation), select: sentFields }),
 
-    findById: (invitationId) =>
-      db.invitation.findUnique({
+    async findById(invitationId) {
+      const row = await db.invitation.findUnique({
         where: { id: invitationId },
         select: {
           id: true,
@@ -24,15 +59,18 @@ export function createPrismaInvitationRepository(db: Db): InvitationRepository {
           isExclusive: true,
           status: true,
           expiresAt: true,
+          ...gigFields,
         },
-      }),
+      })
+      return row ? withGig(row) : null
+    },
 
     async findInviteeSituation(barbershopId, userId, now) {
       const [managers, membership, pending] = await Promise.all([
         db.barbershopManager.count({ where: { barbershopId, userId } }),
         db.barberMembership.findUnique({
           where: { barbershopId_userId: { barbershopId, userId } },
-          select: { isActive: true },
+          select: { isActive: true, kind: true },
         }),
         db.invitation.findMany({
           where: { barbershopId, inviteeUserId: userId, ...openAt(now) },
@@ -41,7 +79,13 @@ export function createPrismaInvitationRepository(db: Db): InvitationRepository {
       ])
       return {
         isManager: managers > 0,
-        membership: membership ? (membership.isActive ? 'active' : 'inactive') : null,
+        membership: !membership
+          ? null
+          : membership.kind === 'gig'
+            ? 'gig'
+            : membership.isActive
+              ? 'active'
+              : 'inactive',
         pendingKinds: pending.map((invitation) => invitation.kind),
       }
     },
@@ -55,19 +99,22 @@ export function createPrismaInvitationRepository(db: Db): InvitationRepository {
           kind: true,
           isExclusive: true,
           expiresAt: true,
+          ...gigFields,
           barbershop: { select: { name: true } },
         },
         orderBy: { createdAt: 'desc' },
       })
-      return rows.map(({ barbershop, ...invitation }) => ({ ...invitation, barbershopName: barbershop.name }))
+      return rows.map(({ barbershop, ...invitation }) => ({ ...withGig(invitation), barbershopName: barbershop.name }))
     },
 
-    listPendingForBarbershop: (barbershopId, now) =>
-      db.invitation.findMany({
+    async listPendingForBarbershop(barbershopId, now) {
+      const rows = await db.invitation.findMany({
         where: { barbershopId, ...openAt(now) },
-        select: { id: true, inviteeUserId: true, kind: true, isExclusive: true, expiresAt: true },
+        select: { id: true, inviteeUserId: true, kind: true, isExclusive: true, expiresAt: true, ...gigFields },
         orderBy: { createdAt: 'desc' },
-      }),
+      })
+      return rows.map(withGig)
+    },
 
     async activeMembershipsElsewhere(userId, barbershopId) {
       const rows = await db.barberMembership.findMany({
@@ -110,8 +157,12 @@ export function createPrismaInvitationRepository(db: Db): InvitationRepository {
             data: { validUntil: acceptedOn },
           })
         }
-        await tx.barberMembership.create({
-          data: { ...membership, barbershopId: grant.barbershopId, userId: barberUserId },
+        // ADR-0026: quem já fez diária aqui reaproveita a linha (um vínculo por barbeiro e barbearia),
+        // que passa a ser fixo.
+        await tx.barberMembership.upsert({
+          where: { barbershopId_userId: { barbershopId: grant.barbershopId, userId: barberUserId } },
+          create: { ...membership, barbershopId: grant.barbershopId, userId: barberUserId },
+          update: { ...membership, kind: 'fixed' },
         })
         return true
       })
@@ -127,6 +178,105 @@ export function createPrismaInvitationRepository(db: Db): InvitationRepository {
 
     async markExpired(invitationId) {
       await db.invitation.updateMany({ where: { id: invitationId, status: 'pending' }, data: { status: 'expired' } })
+    },
+
+    async otherShopAvailabilities({ userId, barbershopId, date }) {
+      const day = toDbDate(date)
+      const rows = await db.barberAvailability.findMany({
+        where: {
+          userId,
+          barbershopId: { not: barbershopId },
+          membership: { isActive: true },
+          validFrom: { lte: day },
+          OR: [{ validUntil: null }, { validUntil: { gte: day } }],
+        },
+        select: {
+          id: true,
+          barbershopId: true,
+          weekday: true,
+          startMinute: true,
+          endMinute: true,
+          validFrom: true,
+          validUntil: true,
+          membership: { select: { barbershop: { select: { name: true } } } },
+        },
+      })
+      return rows.map(({ membership, validFrom, validUntil, ...availability }) => ({
+        ...availability,
+        barbershopName: membership.barbershop.name,
+        validFrom: fromDbDate(validFrom),
+        validUntil: validUntil ? fromDbDate(validUntil) : null,
+      }))
+    },
+
+    async barbershopNames(barbershopIds) {
+      const rows = await db.barbershop.findMany({ where: { id: { in: [...barbershopIds] } }, select: { id: true, name: true } })
+      return new Map(rows.map((row) => [row.id, row.name]))
+    },
+
+    async acceptGig(plan) {
+      const { barberUserId, ...membership } = plan.membership
+      const toDates = <T extends { validFrom: string; validUntil: string | null }>(availability: T) => ({
+        ...availability,
+        validFrom: toDbDate(availability.validFrom),
+        validUntil: availability.validUntil ? toDbDate(availability.validUntil) : null,
+      })
+      try {
+        const membershipId = await db.$transaction(async (tx) => {
+          const updated = await tx.invitation.updateMany({
+            where: { id: plan.invitationId, status: 'pending' },
+            data: { status: 'accepted', respondedAt: plan.acceptedAt },
+          })
+          if (updated.count === 0) return null
+
+          // R18: a disponibilidade de outra barbearia que cruza sai daquela data (só as do próprio barbeiro).
+          for (const cut of plan.availabilityCuts) {
+            const source = await tx.barberAvailability.findFirst({
+              where: { id: cut.sourceId, userId: barberUserId },
+              select: { membershipId: true, barbershopId: true, userId: true },
+            })
+            if (!source) continue
+            await tx.barberAvailability.delete({ where: { id: cut.sourceId } })
+            if (cut.replacements.length > 0) {
+              await tx.barberAvailability.createMany({
+                data: cut.replacements.map((replacement) => ({ ...source, ...toDates(replacement) })),
+              })
+            }
+          }
+
+          const gigMembership = await tx.barberMembership.upsert({
+            where: { barbershopId_userId: { barbershopId: plan.barbershopId, userId: barberUserId } },
+            create: { ...membership, kind: 'gig', barbershopId: plan.barbershopId, userId: barberUserId },
+            update: { isActive: true, acceptsAppointments: true },
+            select: { id: true },
+          })
+          const services = await tx.service.findMany({
+            where: { barbershopId: plan.barbershopId, isActive: true },
+            select: { id: true },
+          })
+          await tx.barberService.createMany({
+            data: services.map((service) => ({
+              barbershopId: plan.barbershopId,
+              membershipId: gigMembership.id,
+              serviceId: service.id,
+            })),
+            skipDuplicates: true,
+          })
+          await tx.barberAvailability.create({
+            data: {
+              ...toDates(plan.availability),
+              membershipId: gigMembership.id,
+              barbershopId: plan.barbershopId,
+              userId: barberUserId,
+            },
+          })
+          return gigMembership.id
+        })
+        return membershipId ? ok({ membershipId }) : fail('INVITATION_NOT_PENDING')
+      } catch (error) {
+        if (isOverlapViolation(error)) return fail('OVERLAPPING_AVAILABILITY')
+        throw error
+      }
     },
   }
 }

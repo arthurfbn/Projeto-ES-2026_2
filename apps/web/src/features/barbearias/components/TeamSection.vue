@@ -123,6 +123,12 @@ const busy = () => updateShift.isPending.value || updateMembership.isPending.val
             >
               Exclusivo
             </li>
+            <li
+              v-if="membership.kind === 'gig'"
+              class="rounded-full border border-input px-2 py-0.5"
+            >
+              Diária
+            </li>
           </ul>
           <p class="text-sm">
             <span class="font-semibold">Turno: </span>

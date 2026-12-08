@@ -8,6 +8,7 @@ import {
   type ActivationStatus,
 } from '../core/activation'
 import { planCatalogRule, type RuleError, type RuleTerms } from '../core/catalog-rule'
+import { countsForCommission, needsBarberAcceptance, proposalOpen } from '../core/proposal'
 import type { ActivationRecord, CommissionPorts, RuleRecord } from './ports'
 
 export type RuleView = Omit<RuleRecord, 'serviceId'> & { service: { id: string; name: string } | null }
@@ -20,6 +21,7 @@ export type ActivationView = {
   status: ActivationStatus
   /** Das que valem hoje no mesmo escopo, é esta que vence pela precedência (ADR-0025). */
   effective: boolean
+  acceptance: 'automatic' | 'pending' | 'accepted' | 'declined' | 'expired'
 }
 
 const today = (ports: CommissionPorts) => saoPauloDate(ports.clock.now())
@@ -46,9 +48,11 @@ async function toActivationViews(
   const rules = await toRuleViews(ports, barbershopId, activations.map((activation) => activation.rule))
   // A disputa é dentro de um barbeiro e de um escopo: a lista pode trazer vários barbeiros (ativação em lote).
   const scopeKey = (activation: ActivationRecord) => `${activation.membershipId}|${activation.serviceId ?? ''}`
+  // R18b: proposta pendente ou recusada não vale, então não disputa a precedência.
+  const counting = activations.filter((activation) => countsForCommission(activation.acceptance))
   const effectiveIds = new Set(
-    [...new Set(activations.map(scopeKey))].flatMap((key) => {
-      const sameScope = activations.filter((activation) => scopeKey(activation) === key)
+    [...new Set(counting.map(scopeKey))].flatMap((key) => {
+      const sameScope = counting.filter((activation) => scopeKey(activation) === key)
       const winner = effectiveActivationAt({
         activations: sameScope,
         date: day,
@@ -65,8 +69,12 @@ async function toActivationViews(
     endsOn: activation.endsOn,
     status: activationStatus(activation, day),
     effective: effectiveIds.has(activation.id),
+    acceptance:
+      activation.acceptance === 'pending' && !proposalOpen(activation, day) ? ('expired' as const) : activation.acceptance,
   }))
 }
+
+const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
 
 type Scope = { barbershopId: string }
 
@@ -115,13 +123,33 @@ export async function activateRule(
   const plan = planActivation({ durationDays: rule.durationDays, startsOn: input.startsOn, today: today(ports) })
   if (!plan.ok) return plan
 
+  // R18b: para cada barbeiro, desfavorece (vira proposta) ou não (vale direto, com aviso).
+  const pendingMembershipIds = (
+    await Promise.all(
+      memberships.map(async (membership) => {
+        const [current, serviceIds] = await Promise.all([
+          ports.commissions.listActivations(membership.id),
+          ports.catalog.servicesOfMembership(membership.id),
+        ])
+        const needs = needsBarberAcceptance({
+          candidate: { serviceId: rule.serviceId, weekdays: rule.weekdays, terms: rule.terms, ...plan.value },
+          current: current.map((activation) => ({ ...activation, terms: activation.rule.terms })),
+          serviceIds,
+        })
+        return needs ? [membership.id] : []
+      }),
+    )
+  ).flat()
+
   const created = await ports.commissions.activate({
     barbershopId: input.barbershopId,
     ruleId: rule.id,
     startsOn: plan.value.startsOn,
     endsOn: plan.value.endsOn,
     membershipIds: memberships.map((membership) => membership.id),
+    pendingMembershipIds,
   })
+  await notifyBarbers(ports, { barbershopId: input.barbershopId, rule, created, memberships })
   const [views, names] = await Promise.all([
     toActivationViews(ports, input.barbershopId, created),
     ports.users.findNamesByIds(memberships.map((membership) => membership.userId)),
@@ -130,6 +158,94 @@ export async function activateRule(
   return ok(
     views.map((view, index) => ({ ...view, barber: { name: barberOf.get(created[index]?.membershipId ?? '') ?? '' } })),
   )
+}
+
+/** R18b: avisa cada barbeiro da comissão nova (favorável) ou da proposta a responder. */
+async function notifyBarbers(
+  ports: CommissionPorts,
+  input: {
+    barbershopId: string
+    rule: RuleRecord
+    created: ActivationRecord[]
+    memberships: Array<{ id: string; userId: string }>
+  },
+) {
+  const userOf = new Map(input.memberships.map((membership) => [membership.id, membership.userId]))
+  const firstUser = input.memberships[0]?.userId
+  const shops = firstUser ? await ports.catalog.membershipsOfUser(firstUser) : []
+  const shopName = shops.find((shop) => shop.barbershopId === input.barbershopId)?.barbershopName ?? 'barbearia'
+  await ports.notices.publish(
+    input.created.flatMap((activation) => {
+      const userId = userOf.get(activation.membershipId)
+      if (!userId) return []
+      const pending = activation.acceptance === 'pending'
+      return [
+        {
+          userId,
+          barbershopId: input.barbershopId,
+          kind: pending ? ('commission_proposed' as const) : ('commission_activated' as const),
+          message: pending
+            ? `Proposta de comissão na ${shopName}: "${input.rule.name}" a partir de ${ddmm(activation.startsOn)}. Ela só vale se você aceitar até ${ddmm(activation.startsOn)}; sem resposta, você segue na comissão atual.`
+            : `Comissão nova na ${shopName}: "${input.rule.name}" vale a partir de ${ddmm(activation.startsOn)}.`,
+        },
+      ]
+    }),
+  )
+}
+
+export type ProposalView = {
+  activation: ActivationView
+  membershipId: string
+  barbershop: { id: string; name: string }
+  respondBy: string
+}
+
+/** R18c: propostas pendentes do barbeiro, em todas as barbearias em que atende (Início). */
+export async function listOwnProposals(ports: CommissionPorts, userId: string): Promise<ProposalView[]> {
+  const memberships = await ports.catalog.membershipsOfUser(userId)
+  const records = await ports.commissions.listOpenProposals({
+    membershipIds: memberships.map((membership) => membership.id),
+    fromDay: today(ports),
+  })
+  const shopOf = new Map(memberships.map((membership) => [membership.id, membership]))
+  const views = await Promise.all(
+    records.map(async (record) => {
+      const shop = shopOf.get(record.membershipId)
+      const [view] = await toActivationViews(ports, shop?.barbershopId ?? '', [record])
+      return view && shop
+        ? [{
+            activation: view,
+            membershipId: record.membershipId,
+            barbershop: { id: shop.barbershopId, name: shop.barbershopName },
+            respondBy: record.startsOn,
+          }]
+        : []
+    }),
+  )
+  return views.flat()
+}
+
+/** R18b, R18c: o barbeiro aceita (passa a valer) ou recusa (segue na comissão atual). Só ele responde. */
+export async function respondToProposal(
+  ports: CommissionPorts,
+  input: { activationId: string; userId: string; accept: boolean },
+): Promise<Result<ActivationView, 'ACTIVATION_NOT_FOUND' | 'PROPOSAL_EXPIRED' | 'NOT_PENDING'>> {
+  const activation = await ports.commissions.findActivationById(input.activationId)
+  if (!activation) return fail('ACTIVATION_NOT_FOUND')
+  const owner = await ports.catalog.membershipOwner(activation.membershipId)
+  if (!owner || owner.userId !== input.userId) return fail('ACTIVATION_NOT_FOUND')
+  if (activation.acceptance !== 'pending') return fail('NOT_PENDING')
+  if (!proposalOpen(activation, today(ports))) return fail('PROPOSAL_EXPIRED')
+
+  const responded = await ports.commissions.respond({
+    activationId: activation.id,
+    accept: input.accept,
+    respondedAt: ports.clock.now(),
+  })
+  if (!responded) return fail('NOT_PENDING')
+  const updated = await ports.commissions.findActivationById(activation.id)
+  const [view] = await toActivationViews(ports, owner.barbershopId, updated ? [updated] : [])
+  return view ? ok(view) : fail('ACTIVATION_NOT_FOUND')
 }
 
 /** R18a: ativações de um barbeiro, para o gerente. */

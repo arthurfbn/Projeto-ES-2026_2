@@ -4,15 +4,12 @@ import { scheduleOf, type ScheduleRole } from '../core/schedule'
 import { saoPauloDate, saoPauloDayBounds } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 
-/** Agendamento com os nomes que a Agenda mostra (barbearia, serviço, barbeiro e cliente). */
-export type LabeledAppointment = AppointmentRecord & {
-  barbershopName: string
-  serviceName: string
-  barberName: string
-  clientName: string
-}
+type Labels = { barbershopName: string; serviceName: string; barberName: string; clientName: string }
 
-async function withLabels(ports: AgendaPorts, appointments: AppointmentRecord[]): Promise<LabeledAppointment[]> {
+/** Agendamento com os nomes que a Agenda mostra (barbearia, serviço, barbeiro e cliente). */
+export type LabeledAppointment = AppointmentRecord & Labels
+
+export async function withLabels<T extends AppointmentRecord>(ports: AgendaPorts, appointments: T[]): Promise<(T & Labels)[]> {
   const unique = (values: string[]) => [...new Set(values)]
   const [labels, names] = await Promise.all([
     ports.catalog.labels({
@@ -48,6 +45,7 @@ export async function mySchedule(
   input: { userId: string; only?: ScheduleRole; past?: boolean },
 ): Promise<MyScheduleEntry[]> {
   const today = saoPauloDayBounds(saoPauloDate(ports.clock.now()))
+  await ports.appointments.clearExpiredProposals(ports.clock.now())
   const appointments = input.past
     ? await ports.appointments.listPastForUser({ userId: input.userId, before: today.from, limit: PAST_LIMIT })
     : await ports.appointments.listForUser({ userId: input.userId, from: today.from })
@@ -70,6 +68,7 @@ export async function barbershopSchedule(
 ): Promise<Result<LabeledAppointment[], 'NOT_A_MANAGER'>> {
   if (!(await ports.catalog.isManager(input))) return fail('NOT_A_MANAGER')
   const day = saoPauloDayBounds(input.date)
+  await ports.appointments.clearExpiredProposals(ports.clock.now())
   return ok(await withLabels(ports, await ports.appointments.listForBarbershop({ barbershopId: input.barbershopId, ...day })))
 }
 

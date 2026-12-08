@@ -221,6 +221,7 @@ A página inicial mostra o **status do sistema**: se aparecer "Máquina ligada: 
 | `pnpm typecheck` | TypeScript em todos os pacotes |
 | `pnpm test` | testes de unidade (sem banco) |
 | `pnpm test:int` | testes de integração; precisam de `DATABASE_URL` de um banco descartável |
+| `pnpm e2e` | jornadas E2E no navegador (Playwright): agendar, atender e cancelar. Usa um banco próprio (`shavey_e2e`, criado e apagado a cada rodada) e sobe API e web nas portas 3334 e 5174, sem tocar no banco nem no `pnpm dev` do dia a dia. Na primeira vez: `pnpm --filter @shavey/web exec playwright install chromium` |
 | `pnpm build` | build de produção da web e da API |
 | `pnpm db:migrate` | cria/aplica migrations no banco local |
 | `pnpm db:seed` | dados da demo (precisa de `SEED_DEMO_PASSWORD`) |

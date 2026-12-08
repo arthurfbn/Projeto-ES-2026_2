@@ -3,6 +3,7 @@ import type { Activation } from '../core/activation'
 import type { NewCatalogRule, RuleTerms } from '../core/catalog-rule'
 import type { CommissionPlan, MonthToDate } from '../core/commission-entry'
 import type { DashboardEntry } from '../core/dashboard'
+import type { Acceptance } from '../core/proposal'
 
 /**
  * O que o módulo comissões precisa saber da barbearia (gerência, vínculos e serviços). Implementada
@@ -21,6 +22,8 @@ export interface CommissionCatalog {
   serviceNames(input: { barbershopId: string; serviceIds: readonly string[] }): Promise<Map<string, string>>
   /** R20: os vínculos de barbeiro do usuário, em todas as barbearias, com o nome delas. */
   membershipsOfUser(userId: string): Promise<Array<{ id: string; barbershopId: string; barbershopName: string }>>
+  /** R18b: serviços que o barbeiro realiza no vínculo (a comparação é serviço a serviço). */
+  servicesOfMembership(membershipId: string): Promise<string[]>
   /** R21: as barbearias que o usuário gerencia. */
   managedBarbershops(userId: string): Promise<Array<{ id: string; name: string }>>
   /** R21: os vínculos de barbeiro das barbearias pedidas (a equipe). */
@@ -58,7 +61,19 @@ export type RuleRecord = {
   weekdays: number[]
 }
 
-export type ActivationRecord = Activation & { membershipId: string; rule: RuleRecord }
+export type ActivationRecord = Activation & { membershipId: string; rule: RuleRecord; acceptance: Acceptance }
+
+/** Do módulo avisos: comissão nova que favorece (vale direto) ou proposta a responder (R18b). */
+export interface CommissionNotices {
+  publish(
+    notices: Array<{
+      userId: string
+      kind: 'commission_activated' | 'commission_proposed'
+      message: string
+      barbershopId: string
+    }>,
+  ): Promise<void>
+}
 
 /** Do módulo pagamentos: gorjeta paga em cada atendimento (R21; fora da base da comissão). */
 export interface PaymentTips {
@@ -91,6 +106,8 @@ export type EntryRecord = {
 export interface CommissionRepository {
   listRules(barbershopId: string): Promise<RuleRecord[]>
   findRule(input: { barbershopId: string; ruleId: string }): Promise<RuleRecord | null>
+  /** Nomes das regras pelos ids, de qualquer barbearia (convite de diária). */
+  ruleNames(ruleIds: readonly string[]): Promise<Map<string, string>>
   createRule(input: { barbershopId: string; rule: NewCatalogRule }): Promise<RuleRecord>
   /** Ativações de um vínculo, da mais recente para a mais antiga, com a regra do catálogo. */
   listActivations(membershipId: string): Promise<ActivationRecord[]>
@@ -102,7 +119,15 @@ export interface CommissionRepository {
     startsOn: string
     endsOn: string | null
     membershipIds: readonly string[]
+    /** R18b: destes, a ativação nasce como proposta (pendente). */
+    pendingMembershipIds?: readonly string[]
   }): Promise<ActivationRecord[]>
+  /** R18b: ativação pelo id, de qualquer barbearia (quem chama confere o dono). */
+  findActivationById(activationId: string): Promise<ActivationRecord | null>
+  /** R18b: pendente → aceita ou recusada; false se já não estava pendente. */
+  respond(input: { activationId: string; accept: boolean; respondedAt: Date }): Promise<boolean>
+  /** R18c: propostas pendentes dos vínculos pedidos que começam em `fromDay` ou depois. */
+  listOpenProposals(input: { membershipIds: readonly string[]; fromDay: string }): Promise<ActivationRecord[]>
   endActivation(input: { activationId: string; endsOn: string }): Promise<ActivationRecord>
   /**
    * R19: grava o lançamento do atendimento, uma vez só (repetir não muda nada). Numa transação que
@@ -125,5 +150,6 @@ export type CommissionPorts = {
   tips: PaymentTips
   ratings: ReviewRatings
   attendance: AttendanceCounts
+  notices: CommissionNotices
   clock: Clock
 }

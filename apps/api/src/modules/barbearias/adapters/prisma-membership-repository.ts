@@ -5,6 +5,7 @@ import type { MembershipRecord, MembershipRepository } from '../app/ports'
 const membershipSelect = {
   id: true,
   userId: true,
+  kind: true,
   hiredAt: true,
   isExclusive: true,
   acceptsAppointments: true,
@@ -18,6 +19,7 @@ const membershipSelect = {
 type Row = {
   id: string
   userId: string
+  kind: MembershipRecord['kind']
   hiredAt: Date
   isExclusive: boolean
   acceptsAppointments: boolean

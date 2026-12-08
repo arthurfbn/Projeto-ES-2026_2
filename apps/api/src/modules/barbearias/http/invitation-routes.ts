@@ -2,9 +2,11 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify'
 import { z } from 'zod'
 import {
   acceptInvitationRequestSchema,
+  createGigInvitationRequestSchema,
   createInvitationRequestSchema,
   invitationErrorMessages,
   type AcceptInvitationResponse,
+  type GigConflictsResponse,
   type LeaveConfirmationError,
   type ReceivedInvitationListResponse,
   type SentInvitationListResponse,
@@ -18,6 +20,7 @@ import {
   listReceivedInvitations,
   listSentInvitations,
 } from '../app/invitations'
+import { inviteToGig, previewGigConflicts } from '../app/gig-invitations'
 import type { BarbershopPorts } from '../app/ports'
 import { authorizeManager } from './authz'
 
@@ -28,7 +31,24 @@ type ErrorCode = keyof typeof invitationErrorMessages
 const errorBody = (error: ErrorCode) => ({ error, message: invitationErrorMessages[error] })
 
 /** Convite inexistente ou de outra pessoa: 404 (não revela que existe). Os demais são conflito de estado. */
-const statusFor = (error: ErrorCode) => (error === 'INVITATION_NOT_FOUND' ? 404 : 409)
+const statusFor = (error: ErrorCode) => {
+  if (error === 'INVITATION_NOT_FOUND') return 404
+  if (error === 'GIG_UNAVAILABLE') return 503
+  return 409
+}
+
+/** Campo do formulário de diária em que cada erro aparece; sem campo = conflito de estado (409). */
+const gigErrorField: Partial<Record<ErrorCode, 'email' | 'date' | 'commissionRuleId'>> = {
+  USER_NOT_FOUND: 'email',
+  INVALID_GIG_PERIOD: 'date',
+  GIG_IN_PAST: 'date',
+  RULE_NOT_FOUND: 'commissionRuleId',
+  RULE_NOT_ON_WEEKDAY: 'commissionRuleId',
+}
+
+const toSentBody = (invitation: { expiresAt: Date } & Omit<SentInvitationResponse['invitation'], 'expiresAt'>) => ({
+  invitation: { ...invitation, expiresAt: invitation.expiresAt.toISOString() },
+})
 
 export function registerInvitationRoutes(
   app: FastifyInstance,
@@ -50,9 +70,26 @@ export function registerInvitationRoutes(
       const status = result.error === 'USER_NOT_FOUND' ? 422 : 409
       return reply.code(status).send({ error: result.error, message, fields: { email: message } })
     }
-    const body: SentInvitationResponse = {
-      invitation: { ...result.value, expiresAt: result.value.expiresAt.toISOString() },
+    const body: SentInvitationResponse = toSentBody(result.value)
+    return reply.code(201).send(body)
+  })
+
+  // R17 (ADR-0026): só gerente da barbearia da rota convida para diária.
+  app.post('/barbershops/:barbershopId/gig-invitations', auth, async (request, reply) => {
+    const barbershopId = await authorizeManager(ports.barbershops, request, reply)
+    if (!barbershopId || !request.user) return reply
+    const input = parseBodyOrReply(createGigInvitationRequestSchema, request.body, reply)
+    if (!input) return reply
+
+    const { commissionRuleId, ...rest } = input
+    const result = await inviteToGig(ports, { ...rest, ruleId: commissionRuleId, barbershopId, invitedByUserId: request.user.id })
+    if (!result.ok) {
+      const message = invitationErrorMessages[result.error]
+      const field = gigErrorField[result.error]
+      if (field) return reply.code(422).send({ error: result.error, message, fields: { [field]: message } })
+      return reply.code(statusFor(result.error)).send({ error: result.error, message, fields: { email: message } })
     }
+    const body: SentInvitationResponse = toSentBody(result.value)
     return reply.code(201).send(body)
   })
 
@@ -95,6 +132,28 @@ export function registerInvitationRoutes(
     return reply.send(body)
   })
 
+  // R18: a tela de conflitos da diária, só para o convidado.
+  app.get('/invitations/:invitationId/conflicts', auth, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
+    const params = invitationParamsSchema.safeParse(request.params)
+    if (!params.success) return reply.code(404).send(errorBody('INVITATION_NOT_FOUND'))
+
+    const result = await previewGigConflicts(ports, { invitationId: params.data.invitationId, userId: request.user.id })
+    if (!result.ok) return reply.code(statusFor(result.error)).send(errorBody(result.error))
+    const iso = (interval: { startsAt: Date; endsAt: Date }) => ({
+      startsAt: interval.startsAt.toISOString(),
+      endsAt: interval.endsAt.toISOString(),
+    })
+    const body: GigConflictsResponse = {
+      conflicts: result.value.map((conflict) => ({
+        ...conflict,
+        intervals: conflict.intervals.map(iso),
+        appointments: conflict.appointments.map((appointment) => ({ id: appointment.id, ...iso(appointment) })),
+      })),
+    }
+    return reply.send(body)
+  })
+
   // R13: só o convidado recusa.
   app.post('/invitations/:invitationId/decline', auth, async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
@@ -110,7 +169,8 @@ export function registerInvitationRoutes(
     return reply.code(204).send()
   })
 
-  // R13–R14c: só o convidado aceita; convite exclusivo pede confirmar a saída das outras barbearias.
+  // R13–R14c, R18: só o convidado aceita; convite exclusivo pede confirmar a saída das outras
+  // barbearias; diária com conflito pede fechar a agenda nelas.
   app.post('/invitations/:invitationId/accept', auth, async (request, reply) => {
     if (!request.user) return reply.code(401).send({ error: 'UNAUTHENTICATED' })
     const params = invitationParamsSchema.safeParse(request.params)
@@ -122,6 +182,7 @@ export function registerInvitationRoutes(
       invitationId: params.data.invitationId,
       userId: request.user.id,
       confirmLeave: input.confirmLeave,
+      closeConflicts: input.closeConflicts,
     })
     if (!result.ok) {
       if (result.error === 'LEAVE_CONFIRMATION_REQUIRED') {

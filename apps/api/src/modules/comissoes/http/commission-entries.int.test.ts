@@ -13,6 +13,7 @@ import { buildApp } from '../../../app'
 import { fixedClock, type Clock } from '../../../shared/clock'
 import { createDb } from '../../../shared/db/prisma'
 import { createAgendaModule, createAttendanceCounts, createReviewRatings } from '../../agenda'
+import { createNoticePublisher } from '../../avisos'
 import {
   createBarbershopProfilesQuery,
   createBarbershopsModule,
@@ -53,6 +54,7 @@ async function makeApp(clock: Clock = sundayNight) {
         catalog: createBookingCatalog(db),
         users,
         commissions: createCommissionLedger(db),
+        notices: createNoticePublisher(db),
       }),
       createCommissionsModule({
         db,
@@ -158,6 +160,12 @@ async function scenario() {
       membershipIds: [membershipId],
       startsOn: '2026-11-29',
     })
+    // R18b: se desfavorece, vira proposta; aqui o barbeiro aceita (estes testes são do lançamento).
+    const pending = await db.commissionActivation.findFirst({ where: { membershipId, ruleId: created.id, acceptance: 'pending' } })
+    if (pending) {
+      const token = membershipId === memberships.leo ? leo : bia
+      await call(app, token, 'POST', `/me/commission-proposals/${pending.id}/accept`)
+    }
     return created
   }
 
@@ -390,9 +398,8 @@ describe('painel do gerente (R21)', () => {
     await attend(bia, await book(memberships.bia, barba, '10:00'), '10:00', { method: 'cash' })
     const noShow = await book(memberships.bia, corte, '11:00')
     await call(await makeApp(fixedClock(at('11:05'))), bia, 'POST', `/appointments/${noShow}/no-show`, {})
-    // Cancelamento pelo cliente é a #62 (semana 3); aqui o status basta para a contagem.
     const cancelled = await book(memberships.leo, corte, '11:00')
-    await db.appointment.update({ where: { id: cancelled }, data: { status: 'cancelled' } })
+    await call(await makeApp(fixedClock(at('10:30'))), leo, 'POST', `/appointments/${cancelled}/cancel`)
 
     const response = await managerDashboard(leo, `?barbershopId=${shopId}`)
 

@@ -183,6 +183,7 @@ const pendingInvitation: ReceivedInvitation = {
   kind: 'barber',
   isExclusive: true,
   expiresAt: '2026-11-28T13:00:00.000Z',
+  gig: null,
 }
 
 describe('convidado vê e aceita convites ao entrar (R14)', () => {
@@ -196,7 +197,7 @@ describe('convidado vê e aceita convites ao entrar (R14)', () => {
       http.post('*/api/invitations/:invitationId/accept', ({ params }) => {
         accepted.push(String(params.invitationId))
         invitations = []
-        me = { ...ze, memberships: [{ id: '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f', barbershopId: shopId, barbershopName: 'Barbearia do Zé' }] }
+        me = { ...ze, memberships: [{ id: '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f', barbershopId: shopId, barbershopName: 'Barbearia do Zé', kind: 'fixed' }] }
         return HttpResponse.json({ barbershopId: shopId, kind: 'barber' })
       }),
     )
@@ -272,6 +273,7 @@ describe('gerente acompanha e cancela convites (R11, R13)', () => {
         kind: 'barber',
         isExclusive: true,
         expiresAt: '2026-11-28T13:00:00.000Z',
+        gig: null,
       },
     ]
     const canceled: string[] = []
@@ -370,7 +372,11 @@ describe('convidado recusa e confirma saída (R12, R13, R14c)', () => {
     await button('Sair e aceitar')?.trigger('click')
     await waitUntil(() => wrapper.text().includes('Convite aceito.'))
 
-    expect(bodies).toEqual([{ confirmLeave: false }, { confirmLeave: false }, { confirmLeave: true }])
+    expect(bodies).toEqual([
+      { confirmLeave: false, closeConflicts: false },
+      { confirmLeave: false, closeConflicts: false },
+      { confirmLeave: true, closeConflicts: false },
+    ])
   })
 
   it('CA12: convite expirado mostra o aviso e some da lista', async () => {

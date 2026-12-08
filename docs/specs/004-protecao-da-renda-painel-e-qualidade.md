@@ -8,16 +8,17 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
 
 ## Regras de negócio
 **Cancelamento e política (ADR-0012)**
-- R1. Cancela um agendamento `pendente` ou `confirmado`: o cliente (o próprio), o barbeiro do agendamento ou um gerente da barbearia. Registra quem cancelou, o papel (cliente, barbeiro, gerente, sistema) e quando.
+- R1. Cancela um agendamento `pendente` ou `confirmado`, **só antes do horário marcado** (depois dele: concluir ou "não compareceu"): o cliente (o próprio), o barbeiro do agendamento ou um gerente da barbearia. Registra quem cancelou, o papel (cliente, barbeiro, gerente, sistema) e quando.
 - R2. Percentual recuperável (`refundablePercentage`, função pura com testes de tabela):
+  - agendamento `pendente` (online ainda não pago): 100% para qualquer um, sem cobrança em aberto;
   - barbeiro, gerente ou sistema (expiração do pagamento online): 100%;
   - cliente com antecedência ≥ 24h: 100%;
   - cliente, agendamento feito com ≥ 24h de antecedência: 24h–12h → 75%; 12h–6h → 50%; 6h–1h → 25%; ≤ 1h → 0%;
   - cliente, agendamento feito com < 24h de antecedência: mais de 1h antes → 100%; ≤ 1h → 0%;
   - limites: "≥ 24h" e "≤ 1h" inclusivos; demais faixas fechadas no limite superior.
-- R3. A antecedência conta a partir do agendamento ou da **última remarcação** (R16).
+- R3. A antecedência conta a partir do agendamento ou da última **proposta do barbeiro aceita** (R16).
 - R4. Antes de confirmar, o cliente vê quanto recupera (ou quanto ficará em aberto).
-- R5. Todo cancelamento gera um **aviso** para os gerentes da barbearia. Avisos ficam dentro do sistema, com contador de não lidos na navbar; sem e-mail (ADR-0010).
+- R5. Todo cancelamento gera um **aviso** para os gerentes da barbearia; quando quem cancela é o barbeiro ou um gerente, o **cliente** também é avisado. Avisos ficam dentro do sistema, com contador de não lidos na navbar; sem e-mail (ADR-0010).
 
 **Reembolso e cobrança em aberto (ADR-0007, ADR-0012)**
 - R6. Pago online e cancelado: reembolso da parte recuperável do pagamento (preço congelado; gorjeta volta integral) via porta `PaymentGateway`, idempotente.
@@ -33,10 +34,10 @@ Cancelamento, Política de cancelamento, Antecedência, Não comparecimento, Cob
 **Autonomia da agenda (ADR-0019)**
 - R13. **Fechamento de agenda:** o barbeiro fecha um período (dias ou horas) numa barbearia ou em todas. Os horários livres do período somem e os agendamentos que caem nele são cancelados **pelo barbeiro** (R2: 100%), com avisos (R5).
 - R14. **Remarcação pelo cliente:** até 1h antes do horário, para outro horário livre do mesmo barbeiro e serviço, mantendo preço congelado e pagamento.
-- R15. **Proposta de remarcação pelo barbeiro:** o cliente aceita ou recusa. Enquanto pendente, o novo horário fica reservado e o original continua valendo. Recusada ou sem resposta até o horário original, a proposta cai.
-- R16. Remarcar atualiza a data usada como "agendado em" pela política (R3).
-- R17. **Diária:** o gerente convida um usuário cadastrado (e-mail) com data, período e regra de comissão proposta (mesmos tipos do vínculo, ADR-0014). Expira em 7 dias ou no início do período, o que vier antes. Gera aviso ao convidado.
-- R18. Ao aceitar, o período vira disponibilidade datada do barbeiro naquela barbearia. Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
+- R15. **Proposta de remarcação pelo barbeiro:** o cliente aceita ou recusa. Enquanto pendente, o novo horário fica reservado e o original continua valendo. O cliente recebe um **aviso** da proposta. Recusada, ou sem resposta até o horário original ou o proposto (o que vier primeiro), a proposta cai; também cai se o barbeiro fechar a agenda no horário proposto (R13).
+- R16. Aceitar a proposta do barbeiro atualiza a data usada como "agendado em" pela política (R3). A remarcação feita pelo próprio cliente **não** muda essa data: remarcar para perto do horário e cancelar não melhora a faixa (revisão do #78, 05/12).
+- R17. **Diária:** o gerente convida um usuário cadastrado (e-mail) com data, período no mesmo dia e uma regra do catálogo de comissões que valha naquele dia da semana (ADR-0025, ADR-0026). Quem tem vínculo fixo na barbearia não recebe convite de diária. Expira em 7 dias ou no início do período, o que vier antes. Gera aviso ao convidado.
+- R18. Ao aceitar, nasce (ou é reaproveitado) o vínculo do tipo diária: o período vira disponibilidade datada, o barbeiro faz todos os serviços ativos pelo preço da barbearia e a regra é ativada só naquele dia (ADR-0026). Se conflitar com a agenda dele em outra barbearia, abre a **tela de conflitos**: recusar o convite ou fechar a agenda nas outras barbearias **só no intervalo que conflita** (R13).
 
 **Avaliação e painel**
 - R19. **Avaliação:** o cliente dá nota de 1 a 5 e comentário opcional (até 500 caracteres) a um agendamento **concluído** dele. Uma por agendamento, sem edição e sem prazo. _(04/12)_ O cliente avalia pela Agenda: o concluído mostra "Avaliar" e, depois, a nota. A Agenda ganha **Anteriores** (os que começaram antes de hoje, até os 50 últimos), para que um atendimento de outro dia possa ser avaliado.
@@ -85,7 +86,7 @@ Notificação por e-mail ou push (ADR-0010), fidelidade e promoções, busca de 
 - o painel do gerente conta cancelamentos depois que o cancelamento entra.
 
 ## Perguntas em aberto
-- Cancelar um agendamento **pendente** (escolheu pagar online e ainda não pagou): é tratado como expiração (sem cobrança) ou como cancelamento pelo cliente (R7)?
+- Nenhuma. (05/12: cancelar um agendamento **pendente** não gera cobrança, ver R2.)
 
 ## Tickets
 **Bruno** (agenda):

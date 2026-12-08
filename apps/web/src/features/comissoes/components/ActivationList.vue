@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CommissionActivation } from '@shavey/contracts'
-import { describePeriod, describeScope, describeTerms, describeWeekdays, statusLabel } from '../format'
+import { acceptanceLabel, describePeriod, describeScope, describeTerms, describeWeekdays, statusLabel } from '../format'
 
 /** Ativações de comissão de um barbeiro (R18a). O gerente recebe ações por ativação pelo slot `actions`. */
 defineProps<{ activations: CommissionActivation[] }>()
@@ -15,7 +15,10 @@ defineProps<{ activations: CommissionActivation[] }>()
       v-for="activation in activations"
       :key="activation.id"
       class="flex flex-col gap-2 py-3"
-      :class="{ 'text-muted-foreground': activation.status === 'ended' }"
+      :class="{
+        'text-muted-foreground':
+          activation.status === 'ended' || activation.acceptance === 'declined' || activation.acceptance === 'expired',
+      }"
     >
       <div class="flex flex-wrap items-center gap-2">
         <span class="font-semibold">{{ activation.rule.name }}</span>
@@ -23,6 +26,11 @@ defineProps<{ activations: CommissionActivation[] }>()
           class="rounded-full border px-2 py-0.5 text-xs font-semibold"
           :class="activation.status === 'active' ? 'border-primary' : 'border-input'"
         >{{ statusLabel[activation.status] }}</span>
+        <span
+          v-if="acceptanceLabel[activation.acceptance]"
+          class="rounded-full border border-dashed px-2 py-0.5 text-xs font-semibold"
+          data-testid="activation-acceptance"
+        >{{ acceptanceLabel[activation.acceptance] }}</span>
         <!-- Com mais de uma ativação valendo no mesmo escopo, esta é a que o atendimento de hoje usa. -->
         <span
           v-if="activation.effective"
