@@ -7,6 +7,7 @@ import ReceivedInvitations from '@/features/barbearias/components/ReceivedInvita
 import { useRecentBarbershops } from '@/features/agenda/queries'
 import { useMe } from '@/features/conta/queries'
 import OutstandingCharges from '@/features/pagamentos/components/OutstandingCharges.vue'
+import CommissionProposals from '@/features/comissoes/components/CommissionProposals.vue'
 import HealthStatus from '@/features/sistema/HealthStatus.vue'
 
 /**
@@ -73,6 +74,7 @@ const memberships = computed<CarouselCard[]>(() =>
       </h1>
       <BarbershopSearch />
       <OutstandingCharges />
+      <CommissionProposals />
       <ReceivedInvitations />
       <CardCarousel
         title="Minhas barbearias"

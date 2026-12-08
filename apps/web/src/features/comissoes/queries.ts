@@ -9,6 +9,8 @@ import {
   fetchCommissionCatalog,
   fetchCommissionEntries,
   fetchOwnCommissionActivations,
+  answerCommissionProposal,
+  fetchCommissionProposals,
 } from './api'
 
 /** Chave raiz das comissões de uma barbearia: ativar invalida catálogo e ativações de uma vez. */
@@ -78,5 +80,29 @@ export function useCommissionEntries(input: {
         },
         signal,
       ),
+  })
+}
+
+const proposalsKey = ['commission-proposals'] as const
+
+/** R18c: propostas pendentes do barbeiro (Início). Só para quem atende em alguma barbearia. */
+export function useCommissionProposals(enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery({
+    queryKey: proposalsKey,
+    queryFn: ({ signal }) => fetchCommissionProposals(signal),
+    enabled: computed(() => toValue(enabled)),
+  })
+}
+
+/** R18b: responder atualiza as propostas e as ativações do vínculo. */
+export function useAnswerCommissionProposal() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ activationId, accept }: { activationId: string; accept: boolean }) =>
+      answerCommissionProposal(activationId, accept),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: proposalsKey })
+      await queryClient.invalidateQueries({ queryKey: ['memberships'] })
+    },
   })
 }

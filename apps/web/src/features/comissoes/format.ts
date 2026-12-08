@@ -4,6 +4,7 @@ import {
   type CommissionActivationStatus,
   type CommissionRule,
   type CommissionTerms,
+  type CommissionAcceptance,
 } from '@shavey/contracts'
 import { formatIsoDate } from '@/lib/dates'
 import { formatCents } from '@/lib/money'
@@ -62,6 +63,13 @@ export function describeWeekdays(rule: Pick<CommissionRule, 'weekdays'>): string
 export function describePeriod(activation: Pick<CommissionActivation, 'startsOn' | 'endsOn'>): string {
   if (activation.endsOn === null) return `Desde ${formatIsoDate(activation.startsOn)}`
   return `${formatIsoDate(activation.startsOn)} a ${formatIsoDate(activation.endsOn)}`
+}
+
+/** R18b: só as propostas ganham selo; automática e aceita valem normalmente. */
+export const acceptanceLabel: Partial<Record<CommissionAcceptance, string>> = {
+  pending: 'Aguardando aceite',
+  declined: 'Recusada',
+  expired: 'Não aceita a tempo',
 }
 
 export const statusLabel: Record<CommissionActivationStatus, string> = {

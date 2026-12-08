@@ -19,6 +19,11 @@ export function createPrismaCommissionCatalog(db: Db) {
     membershipOwner: (membershipId: string) =>
       db.barberMembership.findUnique({ where: { id: membershipId }, select: { barbershopId: true, userId: true } }),
 
+    async servicesOfMembership(membershipId: string) {
+      const rows = await db.barberService.findMany({ where: { membershipId }, select: { serviceId: true } })
+      return rows.map((row) => row.serviceId)
+    },
+
     async membershipsOfUser(userId: string) {
       const rows = await db.barberMembership.findMany({
         where: { userId },

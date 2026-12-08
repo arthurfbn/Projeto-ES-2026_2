@@ -4,7 +4,7 @@ import type { Db } from '../../shared/db/prisma'
 import { createPrismaCommissionRepository } from './adapters/prisma-commission-repository'
 import { recordCommissionEntry } from './app/entries'
 import { saoPauloDate } from './core/activation'
-import type {
+import type { CommissionNotices,
   BarberNames,
   CommissionCatalog,
   CommissionPorts,
@@ -60,6 +60,8 @@ export type CommissionsModuleOptions = {
   ratings: ReviewRatings
   /** Do módulo agenda: cancelamentos e não comparecimentos, para o painel do gerente (R21). */
   attendance: AttendanceCounts
+  /** Do módulo avisos: comissão nova ou proposta ao barbeiro (R18b). Sem ele, ninguém é avisado. */
+  notices?: CommissionNotices
 }
 
 /**
@@ -88,6 +90,7 @@ export function createCommissionsModule(options: CommissionsModuleOptions) {
     tips: options.tips,
     ratings: options.ratings,
     attendance: options.attendance,
+    notices: options.notices ?? { publish: async () => {} },
     clock: options.clock,
   }
 

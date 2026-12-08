@@ -1,4 +1,9 @@
-export type NoticeKind = 'appointment_cancelled' | 'reschedule_proposed' | 'gig_invitation'
+export type NoticeKind =
+  | 'appointment_cancelled'
+  | 'reschedule_proposed'
+  | 'gig_invitation'
+  | 'commission_activated'
+  | 'commission_proposed'
 
 export type NewNotice = {
   userId: string
