@@ -16,7 +16,7 @@ A `develop` é a homologação e recebe cada fatia assim que o PR é aprovado. A
 Outros números do fluxo:
 - 33 PRs de pessoas entraram na `develop` (mais 3 do Dependabot). A mediana do PR aberto ao merge é de **7 h**, revisão do colega incluída.
 - Desde o scaffold (19/11), a `main` só recebeu PRs: as releases vindas da `develop` e uma atualização de dependências do Dependabot. Nenhum hotfix.
-- Bugs achados na revisão dos PRs da semana 2 que chegaram à v0.2.0 (retentativa do webhook, gorjeta sem limite, "Encerrar hoje" da comissão, conclusão e comissão em duas escritas) estão anotados nos PRs #85, #86 e #88 para a v0.2.1. Eles não entram na taxa de falha, que conta deploys que falharam ou foram revertidos.
+- Bugs achados na revisão dos PRs da semana 2 que chegaram à v0.2.0 (retentativa do webhook, gorjeta sem limite, "Encerrar hoje" da comissão, conclusão e comissão em duas escritas) foram anotados nos PRs #85, #86 e #88 para correção. Eles não entram na taxa de falha, que conta deploys que falharam ou foram revertidos.
 
 **Leitura:** a homologação tem deploy contínuo, e a produção, entrega semanal de propósito, porque a demo da semana precisa de uma versão estável. O lead time de produção é o custo dessa escolha. Ele cairia para horas se a `main` recebesse cada fatia validada, mas, com duas pessoas e três semanas, preferimos releases revisadas em lote.
 

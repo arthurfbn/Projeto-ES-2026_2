@@ -48,8 +48,8 @@ Uma release por semana na `main`, com tag e [GitHub Release](https://github.com/
 | Versão | Data | O que entrou |
 |---|---|---|
 | **v0.1.0** | 27/11 | Contas e sessão, tema claro/escuro, barbearia com endereço, serviços, convites, vínculos com preço e duração por barbeiro, turno e disponibilidade ([spec 001](docs/specs/001-contas-e-montagem-da-barbearia.md), [spec 002](docs/specs/002-nome-e-endereco-da-barbearia.md)) |
-| **v0.2.0** | 04/12 | Horários livres, busca e página da barbearia, agendamento pagando no local ou online (Stripe), agenda do barbeiro e do gerente, atendimento, catálogo de comissões com aceite do barbeiro ([spec 003](docs/specs/003-agenda-pagamento-e-comissao.md)) |
-| semana 3 | em revisão | Cancelamento com política e avisos, fechamento de agenda, remarcação, diária, avaliações, reembolso e cobrança em aberto, quitação e restrição, bloqueio, contestação, painéis do barbeiro e do gerente, E2E ([spec 004](docs/specs/004-protecao-da-renda-painel-e-qualidade.md)) |
+| **v0.2.0** | 04/12 | Horários livres, busca e página da barbearia, agendamento pagando no local ou online (Stripe), agenda do barbeiro e do gerente, atendimento, catálogo de comissões e lançamento ao concluir ([spec 003](docs/specs/003-agenda-pagamento-e-comissao.md)) |
+| **v0.3.0** | 07/12 | Cancelamento com política e avisos, fechamento de agenda, remarcação, diária, avaliações, reembolso e cobrança em aberto, quitação e restrição, bloqueio, contestação, painéis do barbeiro e do gerente, proposta de comissão com aceite do barbeiro, E2E ([spec 004](docs/specs/004-protecao-da-renda-painel-e-qualidade.md)) |
 
 **Ambientes** ([ADR-0020](docs/adr/0020-branch-develop-e-ambiente-de-homologacao.md)):
 
