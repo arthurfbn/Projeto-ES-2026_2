@@ -48,7 +48,15 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 
 ### Antes de começar
 - [ ] `main` com a release final e o Railway de produção no commit dela: confira em *Deployments* no GitHub, não pelo cache do navegador.
-- [ ] Seed com histórico aplicada em produção: atendimentos concluídos e pagos nas semanas anteriores, comissões, um cancelamento tardio, uma cobrança em aberto e atendimentos de hoje para concluir (#74, depois que as pilhas da semana 3 entrarem). Contas no README.
+- [ ] **09/12, manhã: seed na develop** ([setup-ambiente](setup-ambiente.md#seed-da-demo-num-ambiente-do-railway), pelo Railway SSH). Ela cria:
+  - atendimentos concluídos e pagos desde 23/11, com comissões, gorjetas e avaliações, além de cancelamentos e faltas;
+  - uma cobrança em aberto de `cliente05` na Navalha;
+  - cortes de hoje (15h–18h) para o `carlos.melo` concluir na Capital;
+  - um Corte de `cliente06` com o João amanhã às 11:00, feito há 3 dias.
+- [ ] **09/12: jornada ensaiada na develop**, do começo ao fim. O passo do `cliente06` só depois das **11:00**: antes disso o cancelamento ainda está a 24h ou mais e recupera 100%; entre 11:00 e 23:00, recupera 75%. A seed roda **uma vez por banco**, então os passos que consomem dados (cancelar o Corte do `cliente06`, concluir os cortes de hoje) só podem ser ensaiados uma vez na develop.
+- [ ] **09/12: vídeo do Arthur gravado na develop.** Os slides e os trechos do app usam a develop; a jornada de plano B (apêndice do vídeo) é gravada depois das 11:00.
+- [ ] **09/12, tarde: release v0.4.0** (`develop` → `main`, tag e GitHub Release) e o deploy de produção conferido em *Deployments*.
+- [ ] **09/12, tarde, até umas 18h: seed na produção**, pelo mesmo caminho. **Não ensaiar em produção**: a jornada consome os dados (o `cliente06` só cancela uma vez, os cortes de hoje só são concluídos uma vez). Na produção, confira só sem mudar nada: login, Agenda e Painel.
 - [ ] 15 minutos antes, abra a página inicial para acordar a API do plano gratuito ([ADR-0015](adr/0015-hospedagem-gratuita.md)) e espere "Máquina ligada: servidor e banco no ar."
 - [ ] Três janelas (perfis ou anônimas) já logadas: gerente `joao.souza`, barbeiro `carlos.melo` e cliente `cliente01`.
 - [ ] Uma regra de comissão que vale na quarta, para a tela mostrar "Vale hoje".
@@ -66,7 +74,7 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 | a. Montagem | `joao.souza` (gerente) | Barbearia Navalha: equipe com exclusividade e preço por barbeiro, catálogo de comissões com "Vale hoje", convite de diária com data, período e regra | v0.2.0; diária: #69 |
 | b. Agendar e pagar | `cliente01` | Busca → Navalha → Corte com Carlos Melo. Os horários vão só até 13:00, porque à tarde ele atende na Capital. Pagar online → Checkout com o cartão de teste → volta confirmado | v0.2.0 |
 | c. Atender | `carlos.melo` (barbeiro) | Agenda única com as duas barbearias → inicia e conclui um atendimento de hoje → a comissão aparece | v0.2.0 + seed com histórico |
-| d. Proteção da renda | `cliente01`, depois `joao.souza` | Cancelar em cima da hora um agendamento pago: reembolso parcial pela faixa e aviso ao gerente. Cliente com falta sem pagamento: cobrança em aberto, e ele não agenda nem na Capital, outra barbearia | #62, #64, #67 |
+| d. Proteção da renda | `cliente01`, depois `joao.souza` | Cancelamento tardio: `cliente06` cancela o Corte de amanhã às 11:00 (feito há 3 dias) e vê que recupera 75%, com 25% em cobrança em aberto e aviso ao gerente. Um agendamento novo nunca cai nas faixas parciais (R2). Cliente com falta sem pagamento (`cliente05`, falta na Navalha): cobrança em aberto, e ele não agenda nem na Capital, outra barbearia | #62, #64, #67 |
 | e. Painéis | `carlos.melo`, depois `joao.souza` | Painel do barbeiro (faturamento gerado, comissão, gorjetas, ticket médio, avaliações, filtro por barbearia) e painel do gerente por barbearia | #63, #71, #72 |
 
 **3. Como foi feito (4 min).** Ideia → grill → [CONTEXT.md](CONTEXT.md) e ADRs 0001–0026 → spec → issues em fatias verticais → TDD no núcleo de regras → PR revisado pelo colega → CI → `develop` (homologação) → release semanal com tag na `main`. IA com regras no `CLAUDE.md` e uma skill por etapa (`.claude/skills/`); o lint barra SDK de fornecedor fora dos adapters (ADR-0017).

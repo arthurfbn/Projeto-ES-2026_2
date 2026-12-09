@@ -13,7 +13,7 @@ export const DEMO_EMAIL_DOMAIN = 'shavey.test'
 const email = (login: string) => `${login}@${DEMO_EMAIL_DOMAIN}`
 
 /** Segunda-feira: início da vigência das disponibilidades e data de contratação dos vínculos. */
-const DEMO_START = '2026-11-23'
+export const DEMO_START = '2026-11-23'
 const h = (hours: number) => hours * 60
 
 type Person = { login: string; name: string; phone: string }
