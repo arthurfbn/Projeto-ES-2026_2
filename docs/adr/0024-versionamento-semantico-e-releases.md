@@ -28,6 +28,7 @@ O ADR-0020 define a release como o PR `develop → main`, mas não diz como iden
 | `v0.2.0` | 2026-12-04 | Semana 2: agenda, pagamento e comissão (PR #91) |
 | `v0.3.0` | 2026-12-07 | Semana 3: proteção da renda, remarcação, diária e painéis (PR #104) |
 | `v0.4.0` | 2026-12-09 | Apresentação final: política visível, início e histórico da demo (PR #112) |
+| `v0.4.0` | 2026-12-09 | Apresentação final: política visível, início e histórico da demo (PR #112) |
 
 ## Alternativas
 - **Versão por data** (`2026.11.27`): simples, mas não diz se a entrega tem funcionalidade nova ou só correção.
