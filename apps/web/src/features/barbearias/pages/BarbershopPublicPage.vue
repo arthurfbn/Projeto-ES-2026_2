@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import type { PageService } from '@shavey/contracts'
 import AppShell from '@/components/AppShell.vue'
+import { useMe } from '@/features/conta/queries'
 import { ApiError } from '@/lib/http'
 import { formatCep } from '@/lib/masks'
 import { formatCents } from '@/lib/money'
@@ -15,6 +17,14 @@ import { useBarbershopPage } from '../queries'
 const route = useRoute()
 const barbershopId = computed(() => String(route.params.barbershopId))
 const { data, isPending, isError, error, refetch } = useBarbershopPage(barbershopId)
+
+/** Spec 003, R7a: o barbeiro não agenda consigo mesmo; o próprio vínculo some de "Com quem". */
+const { data: me } = useMe()
+const ownMemberships = computed(() => new Set(me.value?.memberships.map((membership) => membership.id) ?? []))
+const bookable = (service: PageService): PageService => ({
+  ...service,
+  barbers: service.barbers.filter((barber) => !ownMemberships.value.has(barber.membershipId)),
+})
 
 /** Serviço com o painel de agendar aberto (um por vez). */
 const bookingServiceId = ref<string | null>(null)
@@ -99,8 +109,14 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.s
               <h3 class="font-display text-lg font-extrabold">
                 {{ service.name }}
               </h3>
+              <p
+                v-if="bookable(service).barbers.length === 0"
+                class="text-sm text-muted-foreground"
+              >
+                Só você faz este serviço aqui.
+              </p>
               <button
-                v-if="bookingServiceId !== service.id"
+                v-else-if="bookingServiceId !== service.id"
                 type="button"
                 class="h-10 rounded-md bg-primary px-4 font-display font-extrabold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 @click="bookingServiceId = service.id"
@@ -111,7 +127,7 @@ const notFound = computed(() => error.value instanceof ApiError && error.value.s
             <BookingPanel
               v-if="bookingServiceId === service.id"
               :barbershop-id="barbershopId"
-              :service="service"
+              :service="bookable(service)"
               @close="bookingServiceId = null"
             />
             <ul
