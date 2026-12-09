@@ -1,0 +1,21 @@
+<section id="fronteiras" class="numbered">
+<p class="eyebrow">Fronteiras de dependência</p>
+<h2 class="title">Fornecedor só entra por uma porta</h2>
+<div class="split" style="grid-template-columns:1.2fr 1fr">
+<table class="tbl fade" style="--i:0">
+<tr><th style="width:30%">Serviço</th><th style="width:38%">Porta</th><th>Adapter hoje</th></tr>
+<tr><td>Pagamentos</td><td>PaymentGateway</td><td>Stripe</td></tr>
+<tr><td>Webhook</td><td>PaymentEventParser</td><td>Stripe</td></tr>
+<tr><td>Erros</td><td>ErrorReporter</td><td>Sentry ou console</td></tr>
+<tr><td>Relógio</td><td>Clock</td><td>sistema</td></tr>
+<tr><td>Persistência</td><td>repositórios</td><td>Prisma + Postgres</td></tr>
+<tr><td>Hospedagem</td><td>variáveis de ambiente</td><td>Railway, Vercel</td></tr>
+</table>
+<div class="col">
+<div class="card rise" style="--i:1"><h3 class="card-title" style="font-size:30px">O lint barra o SDK</h3><p class="card-text">stripe, @sentry/* e @prisma/client fora de adapters/ quebram o CI (no-restricted-imports).</p></div>
+<div class="card rise" style="--i:2"><h3 class="card-title" style="font-size:30px">Nomes neutros</h3><p class="card-text">provider e provider_event_id no domínio e no banco; nunca stripe_*.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Teste com fake da porta</h3><p class="card-text">O fake do PaymentGateway substitui o Stripe; o Prisma nunca é mockado.</p></div>
+</div>
+</div>
+<aside>Fronteiras (1 min). ADR-0017: tudo o que pode cobrar, sair do ar ou ser trocado entra por uma porta (interface de quem usa) e um adapter. O webhook é genérico, POST /webhooks/payments/:provider: o adapter valida a assinatura e traduz o evento do Stripe num evento do domínio (PaymentSucceeded, PaymentExpired, RefundSucceeded). A regra não é só boa intenção: o ESLint proíbe importar o SDK do fornecedor fora de adapters/, shared/ e da composição, e o CI falha. Acoplado de propósito: o PostgreSQL como SGBD, porque a constraint EXCLUDE vale mais que portabilidade.</aside>
+</section>

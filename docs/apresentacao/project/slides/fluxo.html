@@ -1,0 +1,19 @@
+<section id="fluxo" class="numbered">
+<p class="eyebrow">Fluxo Git</p>
+<h2 class="title">develop é homologação, main é produção</h2>
+<div class="steps fade" style="--i:0">
+<p class="step">feat/28-ibge</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">PR revisado + CI</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step on">develop</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">PR de release</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step on">main + tag v0.x.0</p>
+</div>
+<p class="lead fade" style="--i:1;margin-top:24px">Correção urgente: <b>fix/…</b> sai da main, volta para a main e a main é mergeada de volta na develop.</p>
+<div class="spacer"></div>
+<div class="grid3">
+<div class="card rise" style="--i:2"><h3 class="card-title" style="font-size:30px">Ship / Show / Ask</h3><p class="card-text">Regra de negócio, schema, segurança e pagamento pedem revisão do colega antes do merge.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Conventional Commits</h3><p class="card-text">feat, fix, test, refactor, docs: histórico legível e notas de release agrupadas por assunto.</p></div>
+<div class="card rise" style="--i:4"><h3 class="card-title" style="font-size:30px">Versionamento semântico</h3><p class="card-text">MINOR para a release semanal com funcionalidade, PATCH só para correção; tag e GitHub Release no merge.</p></div>
+</div>
+<aside>Fluxo Git (1 min). ADR-0020: começamos trunk-based na main e, quando a demo semanal precisou de uma versão estável, criamos a develop como homologação. Cada fatia sai da develop numa branch curta (feat/numero-descricao), volta por PR com CI verde e revisão do colega (Ship/Show/Ask do ADR-0009: Ask para regra de negócio, schema, segurança e pagamento). Uma vez por semana, um PR de release leva a develop para a main, com tag SemVer e GitHub Release (ADR-0024). Hotfix sai da main e volta para a develop.</aside>
+</section>

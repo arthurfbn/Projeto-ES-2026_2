@@ -1,0 +1,23 @@
+<section id="processo" class="numbered">
+<p class="eyebrow">Como trabalhamos</p>
+<h2 class="title">Nunca do pedido vago direto para o código</h2>
+<div class="steps fade" style="--i:0">
+<p class="step">Ideia</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">Grill do domínio</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">CONTEXT.md + ADR</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">Spec com critérios</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">Issues em fatias verticais</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step on">TDD no core</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">PR revisado pelo colega</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">CI verde</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">develop</p><x-shape kind="arrow-right" class="arrow"></x-shape>
+<p class="step">Release na main</p>
+</div>
+<div class="spacer"></div>
+<div class="grid3">
+<div class="card rise" style="--i:1"><h3 class="card-title">Linguagem única</h3><p class="card-text">Termo novo ou ambíguo para o trabalho e entra no CONTEXT.md antes do código: Agendamento, Vínculo, Diária, Cobrança em aberto.</p></div>
+<div class="card rise" style="--i:2"><h3 class="card-title">Fatia vertical</h3><p class="card-text">Cada issue cruza migration, core, caso de uso, rota e tela, e pode ser demonstrada sozinha.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title">Critério vira teste</h3><p class="card-text">Cada critério Given/When/Then da spec tem um teste com o mesmo nome: “CA7: CEP inexistente limpa o campo”.</p></div>
+</div>
+<aside>Processo (1 min). Regra do projeto: nunca pular do pedido vago para o código. Feature nova ou regra ambígua passa pelo grill (perguntas à dupla até a regra fechar), que atualiza o CONTEXT.md (glossário do domínio) e os ADRs. Depois vem a spec curta com critérios Given/When/Then e as issues em fatias verticais. Implementação com TDD no núcleo de regras, PR revisado pelo colega, CI verde, merge na develop (homologação) e, uma vez por semana, release develop → main. Exemplo real: o CA7 da spec 002 (CEP inexistente limpa o campo) é literalmente o nome do teste.</aside>
+</section>

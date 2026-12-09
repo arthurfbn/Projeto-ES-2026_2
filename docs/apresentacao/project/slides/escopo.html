@@ -1,0 +1,29 @@
+<section id="escopo" class="numbered">
+<p class="eyebrow">Escopo · ADR-0010</p>
+<h2 class="title">MVP completo, não robusto ao extremo</h2>
+<div class="split-even">
+<div class="card rise" style="--i:0;gap:20px">
+<p class="tag" style="color:#17293F">Dentro</p>
+<ul class="list">
+<li>Monólito modular e Postgres com constraints</li>
+<li>Pirâmide de testes e CI com gates</li>
+<li>Preview por PR e homologação</li>
+<li>Logs estruturados, Sentry e health check</li>
+<li>Stripe em modo teste</li>
+</ul>
+</div>
+<div class="card rise" style="--i:1;gap:20px">
+<p class="tag">Fora, até uma métrica justificar</p>
+<ul class="list">
+<li>Redis, filas e jobs em segundo plano</li>
+<li>Microsserviços, Kubernetes, GraphQL, SSR</li>
+<li>OpenTelemetry e Row Level Security</li>
+<li>App nativo, e-mail e WhatsApp</li>
+<li>Serviço pago e domínio próprio</li>
+</ul>
+</div>
+</div>
+<div class="spacer"></div>
+<p class="lead rise" style="--i:2;font-family:'Bricolage Grotesque',Georgia,sans-serif;font-weight:600;color:#17293F">Antes de cada tecnologia: “isso vira funcionalidade visível neste mês?” Se não, vai para a lista de fora.</p>
+<aside>Escopo (1 min). A regra de ouro do projeto: MVP completo, não robusto ao extremo; toda escolha é julgada pelo custo da próxima mudança. O ADR-0010 lista o que entra (monólito modular, constraints, testes em pirâmide, CI, preview por PR, observabilidade mínima com pino, Sentry e /health, Stripe em modo teste) e o que fica fora até uma métrica justificar, sempre via novo ADR: Redis, filas, microsserviços, Kubernetes, GraphQL, SSR, OpenTelemetry, RLS, app nativo, notificações por e-mail/WhatsApp e qualquer serviço pago. Dizer não também é decisão de engenharia.</aside>
+</section>
