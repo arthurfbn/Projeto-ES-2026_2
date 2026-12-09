@@ -259,6 +259,7 @@ Período de 16/11 a 04/12/2026. Detalhes, método e como refazer em [`docs/metri
 - [Setup do ambiente](docs/setup-ambiente.md)
 - [Plano do MVP e roteiro da apresentação](docs/plano-mvp.md)
 - [Métricas](docs/metricas.md)
+- [Estratégia e visão de futuro](docs/estrategia.md)
 - [Specs](docs/specs/) e [referências da disciplina de BD](docs/referencias/)
 
 ## Equipe

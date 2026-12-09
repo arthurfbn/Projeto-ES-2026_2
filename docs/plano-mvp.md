@@ -73,4 +73,4 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 
 **4. Métricas (2 min).** A tabela de [`metricas.md`](metricas.md): deploy contínuo na homologação, release semanal na produção, nenhum deploy falho desde o primeiro verde, SLO de agendamento folgado e a pirâmide de testes.
 
-**5. Próximos passos (1 min).** App (PWA instalável, depois nativo), fidelidade e promoções, avisos por e-mail ou push, validar os diferenciais com barbearias e barbeiros reais, e domínio próprio com plano pago quando houver cliente pagante.
+**5. Próximos passos (1 min).** Os cinco pontos de [estrategia.md](estrategia.md#pontos-para-citar-na-apresentação) (barbeiro como parte da relação, agenda multi-barbearia, crescimento puxado pelo barbeiro, monetização ligada ao impacto, qualidade para evoluir). Depois: app (PWA instalável, depois nativo), fidelidade e promoções, avisos por e-mail ou push, validar os diferenciais com barbearias e barbeiros reais, e domínio próprio com plano pago quando houver cliente pagante.
