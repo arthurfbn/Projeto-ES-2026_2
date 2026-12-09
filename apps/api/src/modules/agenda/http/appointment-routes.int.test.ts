@@ -265,3 +265,37 @@ describe('agendar pagando no local (R9–R11)', () => {
     expect(online.json()).toMatchObject({ error: 'PAYMENT_UNAVAILABLE' })
   })
 })
+
+describe('barbeiro não agenda consigo mesmo (R7a)', () => {
+  it('CA18: com o próprio vínculo, a API recusa e nada é gravado', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+
+    const response = await book(app, shop.leoToken, shop, at('10:00'), shop.leo)
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toEqual({
+      error: 'CANNOT_BOOK_SELF',
+      message: 'Você não pode agendar com você mesmo. Escolha outro barbeiro.',
+    })
+    expect(await db.appointment.count()).toBe(0)
+  })
+
+  it('CA18: em "qualquer barbeiro", horários e atribuição só consideram os outros barbeiros', async () => {
+    const app = await makeApp()
+    const shop = await navalha(app)
+    const bia = await addBia(app, shop)
+    const slotsUrl = `/barbershops/${shop.shopId}/services/${shop.serviceId}/slots?date=2026-11-30`
+
+    const anyBarber = slotsResponseSchema.parse((await call(app, shop.leoToken, 'GET', slotsUrl)).json())
+    expect(anyBarber.slots.map((slot) => slot.barber.membershipId)).toEqual(expect.arrayContaining([bia]))
+    expect(anyBarber.slots.every((slot) => slot.barber.membershipId === bia)).toBe(true)
+    const own = slotsResponseSchema.parse((await call(app, shop.leoToken, 'GET', `${slotsUrl}&membershipId=${shop.leo}`)).json())
+    expect(own.slots).toEqual([])
+
+    expect((await book(app, shop.leoToken, shop, at('09:00'))).statusCode).toBe(409)
+    const booked = await book(app, shop.leoToken, shop, at('10:00'))
+    expect(booked.statusCode).toBe(201)
+    expect(appointmentResponseSchema.parse(booked.json()).appointment.barber).toEqual({ membershipId: bia, name: 'Bia' })
+  })
+})

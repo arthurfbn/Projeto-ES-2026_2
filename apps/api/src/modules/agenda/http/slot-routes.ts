@@ -22,7 +22,7 @@ export function registerSlotRoutes(
       return reply.code(400).send({ error: 'VALIDATION_ERROR', message: 'Confira a data e o barbeiro.' })
     }
 
-    const result = await listSlots(ports, { ...params.data, ...query.data })
+    const result = await listSlots(ports, { ...params.data, ...query.data, clientUserId: request.user.id })
     if (!result.ok) return reply.code(404).send(notFound)
 
     const body: SlotsResponse = {
