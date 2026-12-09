@@ -2,6 +2,7 @@ import { fail, ok, type Result } from '../../../shared/result'
 import { planAppointment, type PaymentMethod } from '../core/booking'
 import { applyClientBlocks } from '../core/blocks'
 import { checkClientDebt } from '../core/debt'
+import { excludeSelf } from '../core/self-booking'
 import { saoPauloDate } from '../core/slots'
 import type { AgendaPorts, AppointmentRecord } from './ports'
 import { loadBookingContext } from './slots'
@@ -15,6 +16,7 @@ type BookingError =
   | 'INVALID_TIP'
   | 'CLIENT_HAS_OPEN_CHARGES'
   | 'CLIENT_BLOCKED'
+  | 'CANNOT_BOOK_SELF'
 
 /**
  * R9–R11: o cliente agenda um horário livre, com um barbeiro ou com "qualquer barbeiro". O core
@@ -43,9 +45,17 @@ export async function bookAppointment(
   const context = await loadBookingContext(ports, { ...input, date: saoPauloDate(input.startsAt) })
   if (!context) return fail('SERVICE_NOT_FOUND')
 
+  // Spec 003, R7a: o barbeiro não agenda consigo mesmo.
+  const others = excludeSelf({
+    barbers: context.barbers,
+    clientUserId: input.clientUserId,
+    requestedMembershipId: input.membershipId,
+  })
+  if (!others.ok) return others
+
   // Spec 004, R10: bloqueado pela barbearia não agenda nela; pelo barbeiro, não agenda com ele.
   const allowed = applyClientBlocks({
-    barbers: context.barbers,
+    barbers: others.value,
     requestedMembershipId: input.membershipId,
     blocks: await ports.debts.blocksFor({ clientUserId: input.clientUserId, barbershopId: input.barbershopId }),
   })

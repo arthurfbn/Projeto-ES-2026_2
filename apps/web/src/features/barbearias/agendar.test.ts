@@ -50,10 +50,10 @@ const anySlots: SlotsResponse = {
   pricesDiffer: true,
 }
 
-function api(options: { book?: () => Response; requests?: unknown[] } = {}) {
+function api(options: { book?: () => Response; requests?: unknown[]; me?: MeResponse; page?: BarbershopPageResponse } = {}) {
   server.use(
-    http.get('*/api/me', () => HttpResponse.json(me)),
-    http.get(`*/api/barbershops/${shopId}/page`, () => HttpResponse.json(page)),
+    http.get('*/api/me', () => HttpResponse.json(options.me ?? me)),
+    http.get(`*/api/barbershops/${shopId}/page`, () => HttpResponse.json(options.page ?? page)),
     http.get(`*/api/barbershops/${shopId}/services/${serviceId}/slots`, () => HttpResponse.json(anySlots)),
     http.post(`*/api/barbershops/${shopId}/appointments`, async ({ request }) => {
       options.requests?.push(await request.json())
@@ -147,5 +147,34 @@ describe('agendar pagando no local (R9–R11)', () => {
 
     await waitUntil(() => wrapper.text().includes('Esse horário não está mais livre. Escolha outro.'))
     expect(wrapper.find('[data-testid="booking-summary"]').exists()).toBe(false)
+  })
+})
+
+describe('barbeiro não agenda consigo mesmo (R7a)', () => {
+  const leoAsClient: MeResponse = {
+    user: { id: '7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', name: 'Léo', email: 'leo@exemplo.com', phone: '11987654321' },
+    managedBarbershops: [{ id: shopId, name: 'Navalha' }],
+    memberships: [{ id: leo.membershipId, barbershopId: shopId, barbershopName: 'Navalha', kind: 'fixed' }],
+  }
+
+  it('CA18: o próprio barbeiro não aparece em "Com quem"', async () => {
+    api({ me: leoAsClient })
+    const wrapper = await openBooking()
+
+    const choices = wrapper.get('fieldset').findAll('label').map((label) => label.text())
+    expect(choices).toHaveLength(2)
+    expect(choices[0]).toContain('Qualquer barbeiro')
+    expect(choices[1]).toContain('Bia')
+    expect(wrapper.get('fieldset').text()).not.toContain('Léo')
+    expect(wrapper.get('fieldset').text()).not.toContain('a partir de')
+  })
+
+  it('CA18: serviço que só ele faz não oferece "Agendar"', async () => {
+    api({ me: leoAsClient, page: { ...page, services: [{ id: serviceId, name: 'Corte', barbers: [leo] }] } })
+    const { wrapper } = await renderRoute(`/barbearias/${shopId}/pagina`)
+    await waitUntil(() => wrapper.text().includes('Corte'))
+    await waitUntil(() => wrapper.text().includes('Só você faz este serviço aqui.'))
+
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Agendar')).toBe(false)
   })
 })

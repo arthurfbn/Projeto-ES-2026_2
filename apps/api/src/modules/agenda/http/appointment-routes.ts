@@ -39,7 +39,9 @@ export function registerAppointmentRoutes(
       if (result.error === 'SERVICE_NOT_FOUND') return reply.code(404).send(notFound)
       if (result.error === 'INVALID_TIP') return reply.code(400).send({ error: result.error, message, fields: { tipCents: message } })
       if (result.error === 'PAYMENT_UNAVAILABLE') return reply.code(503).send({ error: result.error, message })
-      if (result.error === 'CLIENT_BLOCKED') return reply.code(403).send({ error: result.error, message })
+      if (result.error === 'CLIENT_BLOCKED' || result.error === 'CANNOT_BOOK_SELF') {
+        return reply.code(403).send({ error: result.error, message })
+      }
       if (result.error === 'CLIENT_HAS_OPEN_CHARGES') {
         // Spec 004, R8: o erro diz quanto ele deve e onde quitar.
         const owed = await ports.debts.openChargesCentsOf(request.user.id)

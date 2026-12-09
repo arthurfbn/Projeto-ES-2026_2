@@ -53,6 +53,7 @@ export const appointmentErrorMessages = {
   INVALID_TIP: tipMessage,
   CLIENT_HAS_OPEN_CHARGES: 'Você tem cobrança em aberto. Quite no Início para voltar a agendar.',
   CLIENT_BLOCKED: 'Você não pode agendar com este barbeiro ou nesta barbearia. Fale com a barbearia.',
+  CANNOT_BOOK_SELF: 'Você não pode agendar com você mesmo. Escolha outro barbeiro.',
 } as const
 
 /** Spec 004, R8: a mensagem do erro de inadimplência, com o valor devido. */
