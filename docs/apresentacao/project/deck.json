@@ -1,28 +1,79 @@
 {
   "v": 5,
-  "createdOnFiles": { "v": 1, "at": "2026-12-06T22:15:19Z" },
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-06T22:15:19Z"
+  },
   "lists": "css",
-  "format": { "v": 1, "shared": ["project/deck.css"] },
+  "format": {
+    "v": 1,
+    "shared": [
+      "project/deck.css"
+    ]
+  },
   "title": "Shavey — apresentação final de Engenharia de Software",
   "cover": "cover",
   "order": [
-    "cover", "problema", "entregas",
-    "processo", "decisoes",
-    "arquitetura", "nucleo", "tabela", "fronteiras", "banco", "contratos",
-    "piramide", "fluxo", "ci", "metricas", "seguranca",
-    "escopo", "ia", "licoes", "demo", "obrigado"
+    "cover",
+    "problema",
+    "diferenciais",
+    "entregas",
+    "processo",
+    "video",
+    "metricas",
+    "visao",
+    "demo",
+    "contribuicoes",
+    "decisoes",
+    "arquitetura",
+    "nucleo",
+    "tabela",
+    "fronteiras",
+    "banco",
+    "contratos",
+    "piramide",
+    "fluxo",
+    "ci",
+    "seguranca",
+    "escopo",
+    "ia",
+    "licoes"
   ],
   "sections": {
-    "s1": { "description": "Abertura: o problema e o que entregamos em três semanas", "start": "cover" },
-    "s2": { "description": "Processo: do pedido vago à issue, com cada decisão registrada", "start": "processo" },
-    "s3": { "description": "Arquitetura: regras de negócio em funções puras, fronteiras com fornecedores e o banco como guarda", "start": "arquitetura" },
-    "s4": { "description": "Qualidade e entrega: testes, fluxo Git, CI/CD, métricas e segurança", "start": "piramide" },
-    "s5": { "description": "Fechamento: o que ficou de fora, o papel da IA, lições, demo ao vivo e agradecimento", "start": "escopo" }
+    "s1": {
+      "description": "Abertura: o problema, os diferenciais e o que entregamos em três semanas",
+      "start": "cover"
+    },
+    "s2": {
+      "description": "Processo: do pedido vago à issue, com cada decisão registrada",
+      "start": "processo"
+    },
+    "s3": {
+      "description": "Vídeo do Arthur: a ideia e a marca, o código, a IA e o modelo de negócio",
+      "start": "video"
+    },
+    "s4": {
+      "description": "Resultado: métricas, visão, demo ao vivo e contribuições",
+      "start": "metricas"
+    },
+    "s5": {
+      "description": "Apêndice para perguntas: arquitetura, testes, fluxo, CI, segurança, escopo, IA e lições",
+      "start": "decisoes"
+    }
   },
   "faces": {
-    "bricolage-grotesque": { "family": "Bricolage Grotesque", "href": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600..800&display=swap" },
-    "inter": { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" },
-    "jetbrains-mono": { "family": "JetBrains Mono", "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" }
+    "bricolage-grotesque": {
+      "family": "Bricolage Grotesque",
+      "href": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600..800&display=swap"
+    },
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"
+    }
   },
   "designSystems": []
 }
