@@ -1,0 +1,17 @@
+<section id="ci" class="numbered">
+<p class="eyebrow">CI/CD</p>
+<h2 class="title">Todo PR passa por dois jobs antes do merge</h2>
+<div class="grid2">
+<div class="card rise" style="--i:0"><p class="tag">Job 1 · GitHub Actions</p><h3 class="card-title" style="font-size:30px">Lint, tipos, testes e build</h3><p class="card-text">install --frozen-lockfile → lint, com as fronteiras do ADR-0017 → typecheck → testes de unidade e web → build</p></div>
+<div class="card rise" style="--i:1"><p class="tag">Job 2 · Postgres 17 como serviço</p><h3 class="card-title" style="font-size:30px">Integração</h3><p class="card-text">migrations aplicadas num banco limpo → checagem de drift entre schema e migrations → testes de integração</p></div>
+</div>
+<div class="spacer"></div>
+<table class="tbl fade" style="--i:2">
+<tr><th style="width:18%">Quando</th><th style="width:30%">Web (Vercel)</th><th style="width:30%">API + banco (Railway)</th><th>Para quê</th></tr>
+<tr><td>PR aberto</td><td>preview do PR</td><td>API da develop</td><td>conferir a tela da fatia</td></tr>
+<tr><td>merge na develop</td><td>domínio da develop</td><td>ambiente develop</td><td>homologação</td></tr>
+<tr><td>release na main</td><td>produção</td><td>production + migrate deploy</td><td>demo e uso real</td></tr>
+</table>
+<p class="source" style="margin-top:20px">Custo zero: Vercel Hobby e Railway trial, sem domínio próprio. Dependabot, CodeQL e secret scanning ligados.</p>
+<aside>CI/CD (1 min). O workflow de CI roda em todo PR, em dois jobs paralelos. Job 1: instala com lockfile congelado, roda o lint (que também barra SDK de fornecedor fora dos adapters), typecheck, testes de unidade e de componente, e build. Job 2: sobe um Postgres 17 como service container, aplica as migrations, verifica que o schema do Prisma não divergiu das migrations e roda os testes de integração. Deploy contínuo: cada merge na develop vai para o ambiente de homologação (Vercel + Railway); cada PR ganha um preview da Vercel apontando para a API da develop; a release na main vai para produção e o Railway roda prisma migrate deploy. Tudo em plano gratuito (ADR-0015 e 0016).</aside>
+</section>

@@ -1,4 +1,5 @@
 import { fail, ok, type Result } from '../../../shared/result'
+import { excludeSelf } from '../core/self-booking'
 import { anyBarberSlots, saoPauloDayBounds, type AnyBarberSlots, type SlotBarber } from '../core/slots'
 import type { AgendaPorts } from './ports'
 
@@ -47,13 +48,16 @@ export async function loadBookingContext(
 /**
  * R5–R8: horários livres de um serviço num dia, para um barbeiro (`membershipId`) ou para
  * "qualquer barbeiro". Barbeiro que não realiza o serviço nesta barbearia não tem horário.
+ * R7a: o próprio barbeiro não aparece para si mesmo (sem horário com ele).
  */
 export async function listSlots(
   ports: AgendaPorts,
-  input: { barbershopId: string; serviceId: string; date: string; membershipId?: string },
+  input: { clientUserId: string; barbershopId: string; serviceId: string; date: string; membershipId?: string },
 ): Promise<Result<AnyBarberSlots, 'SERVICE_NOT_FOUND'>> {
   const context = await loadBookingContext(ports, input)
   if (!context) return fail('SERVICE_NOT_FOUND')
 
-  return ok(anyBarberSlots({ ...context, date: input.date, now: ports.clock.now() }))
+  const others = excludeSelf({ barbers: context.barbers, clientUserId: input.clientUserId, requestedMembershipId: input.membershipId })
+  if (!others.ok) return ok({ slots: [], fromPriceCents: null, pricesDiffer: false })
+  return ok(anyBarberSlots({ ...context, barbers: others.value, date: input.date, now: ports.clock.now() }))
 }

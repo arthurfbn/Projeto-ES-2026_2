@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/http'
 import { formatTime, nextDays, todaySaoPaulo } from '@/lib/dates'
 import { formatCents, parseMoneyToCents } from '@/lib/money'
 import { goToExternal } from '@/lib/navigation'
+import { cancellationNotice } from '../cancellation-notice'
 import { useCreateAppointment, useSlots } from '../queries'
 
 /**
@@ -59,6 +60,11 @@ const tipError = computed(() =>
 )
 const totalCents = computed(() =>
   (selected.value?.barber.priceCents ?? 0) + (paymentMethod.value === 'online' && !tipError.value ? tipCents.value : 0),
+)
+
+/** Spec 004, R4: a política aparece antes de confirmar, para o horário e a forma de pagamento escolhidos. */
+const policyLines = computed(() =>
+  selected.value ? cancellationNotice(selected.value.startsAt, new Date(), paymentMethod.value) : [],
 )
 
 async function confirm() {
@@ -288,6 +294,24 @@ const dayLabel = (iso: string) => days.find((day) => day.date === date.value)?.l
         >
           Total: {{ formatCents(totalCents) }}
         </p>
+        <section
+          class="flex flex-col gap-1 rounded-md border bg-muted p-3 text-sm"
+          aria-labelledby="cancellation-policy-title"
+          data-testid="cancellation-policy"
+        >
+          <h4
+            id="cancellation-policy-title"
+            class="font-semibold"
+          >
+            Se precisar cancelar
+          </h4>
+          <p
+            v-for="line in policyLines"
+            :key="line"
+          >
+            {{ line }}
+          </p>
+        </section>
         <button
           type="button"
           class="flex h-13 items-center justify-center rounded-md bg-primary px-4 font-display text-lg font-extrabold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"

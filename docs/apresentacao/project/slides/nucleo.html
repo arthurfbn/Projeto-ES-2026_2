@@ -1,0 +1,28 @@
+<section id="nucleo" class="numbered">
+<p class="eyebrow">Functional core</p>
+<h2 class="title">Regra de negócio é uma função pura</h2>
+<div class="split" style="grid-template-columns:1.45fr 1fr">
+<div class="code fade" style="--i:0">
+<p class="ln"><span class="c">// agenda/core/cancellation.ts (resumido)</span></p>
+<p class="ln"><span class="k">export function</span> refundablePercentage(i: {</p>
+<p class="ln">&#160;&#160;startsAt: Date; bookedAt: Date</p>
+<p class="ln">&#160;&#160;cancelledAt: Date; cancelledBy: Actor</p>
+<p class="ln">}): number {</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (i.cancelledBy !== <span class="s">'client'</span>) <span class="k">return</span> 100</p>
+<p class="ln">&#160;&#160;<span class="k">const</span> notice = gap(i.startsAt, i.cancelledAt)</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (notice &gt;= DAY) <span class="k">return</span> 100</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (notice &lt;= HOUR) <span class="k">return</span> 0</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (gap(i.startsAt, i.bookedAt) &lt; DAY) <span class="k">return</span> 100</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (notice &gt; 12 * HOUR) <span class="k">return</span> 75</p>
+<p class="ln">&#160;&#160;<span class="k">if</span> (notice &gt; 6 * HOUR) <span class="k">return</span> 50</p>
+<p class="ln">&#160;&#160;<span class="k">return</span> 25</p>
+<p class="ln">}</p>
+</div>
+<div class="col">
+<div class="card rise" style="--i:1"><h3 class="card-title" style="font-size:30px">O relógio é parâmetro</h3><p class="card-text">Nada de Date.now() no core: o caso de uso passa “agora”. Teste com data fixa e fuso explícito.</p></div>
+<div class="card rise" style="--i:2"><h3 class="card-title" style="font-size:30px">Erro esperado é valor</h3><p class="card-text">planCancellation devolve Result: ok com os valores, ou ‘ALREADY_STARTED’. Exceção fica para o inesperado.</p></div>
+<div class="card rise" style="--i:3"><h3 class="card-title" style="font-size:30px">Sem banco, sem rede</h3><p class="card-text">Dinheiro em centavos inteiros; a mesma regra serve à rota, ao webhook e ao painel.</p></div>
+</div>
+</div>
+<aside>Functional core (1 min 30). Este é o código real da política de cancelamento (resumido): quanto o cliente recupera conforme a antecedência. Ela não sabe que existe banco, Stripe ou HTTP: recebe os dados e o horário como parâmetros e devolve um número. A função ao lado, planCancellation, devolve um Result — { ok: true, value } ou { ok: false, error: 'ALREADY_STARTED' } — então erro esperado é um valor tipado, não exceção. O caso de uso (app) busca o agendamento pela porta, chama o core e persiste; a rota HTTP só traduz o código de erro em status. Isso é o padrão Functional Core / Imperative Shell do ADR-0003.</aside>
+</section>

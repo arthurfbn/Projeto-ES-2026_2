@@ -63,7 +63,7 @@ gh label create infra --color D4C5F9
    - **Settings → Config-as-code → Railway Config File**: `/apps/api/railway.json` (build, migrations no pre-deploy, start e healthcheck `/health`);
    - **Variables**: `DATABASE_URL = ${{Postgres.DATABASE_URL}}`, `NODE_ENV = production` e as demais da seção 9;
    - **Settings → Networking → Generate Domain**: sai a URL `*.up.railway.app`. Cole essa URL em `apps/web/vercel.json`, no lugar de `TROCAR-PELA-URL-DA-API`, e faça um PR.
-5. Toda semana, confira **Usage**. Se o trial for acabar antes de 07/12, aplique o plano B.
+5. Toda semana, confira **Usage**. Se o trial for acabar antes de 09/12, aplique o plano B.
 
 ## 4. Plano B: Neon + Render (só se o trial do Railway acabar)
 
@@ -229,6 +229,20 @@ Variáveis `VITE_*` são públicas (vão para o navegador): nunca coloque segred
 
 ### Seed da demo num ambiente do Railway
 A seed cria as contas `@shavey.test`, as barbearias da demo e a comissão "Padrão 40%". É idempotente: num banco já semeado, ela acrescenta só o que faltar (por exemplo, a comissão).
+
+Depois dela vem o **histórico** (spec 004, R24): atendimentos desde 23/11 para os painéis, atendimentos **de hoje** e um agendamento de `cliente06` para **amanhã às 11:00**. As datas contam a partir de quando a seed roda, e o histórico entra **uma vez por banco**: rodar de novo não refaz nada. Por isso, rode a seed no próprio dia em que for usar os dados.
+
+**Pelo Railway SSH (sem URL pública do banco).** O container da API já tem a `DATABASE_URL` interna:
+```
+railway login
+railway link                 # projeto → ambiente (develop ou production) → serviço da API
+railway ssh                  # abre um shell no container da API
+read -s SEED_DEMO_PASSWORD && export SEED_DEMO_PASSWORD   # cole a senha da demo; só vale para contas novas
+pnpm --filter @shavey/api db:seed
+```
+A saída esperada termina em "Histórico da demo criado". Se aparecer `tsx: not found`, rode `cd apps/api && npx -y tsx prisma/seed.ts`.
+
+**Pela URL pública do banco:**
 
 1. Ambiente → serviço **Postgres** → **Variables**: copie a `DATABASE_PUBLIC_URL`.
    - Se ela não existir, habilite o **TCP Proxy** em **Settings → Networking**.

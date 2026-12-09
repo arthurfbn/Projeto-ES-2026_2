@@ -98,7 +98,9 @@ async function navalha(app: App) {
   const leo = await membershipIdOf(shopId, 'leo@exemplo.com')
   await call(app, leoToken, 'PUT', `/barbershops/${shopId}/memberships/${leo}/services/${serviceId}`, {})
   await call(app, leoToken, 'POST', `/memberships/${leo}/availability`, monday(9, 12))
-  return { leoToken, shopId, serviceId, leo, url: `/barbershops/${shopId}/services/${serviceId}/slots` }
+  // Quem consulta é um cliente: o próprio Léo não vê horários consigo mesmo (R7a).
+  const clientToken = await signUp(app, 'Zé', 'ze@exemplo.com')
+  return { leoToken, clientToken, shopId, serviceId, leo, url: `/barbershops/${shopId}/services/${serviceId}/slots` }
 }
 
 /** Bia entra por convite e faz Corte por R$ 40, seg 10:00–11:00. */
@@ -141,7 +143,7 @@ describe('horários livres (R5–R8)', () => {
     const app = await makeApp()
     const shop = await navalha(app)
 
-    const body = await slotsOf(app, shop.leoToken, `${shop.url}?date=${MONDAY}&membershipId=${shop.leo}`)
+    const body = await slotsOf(app, shop.clientToken, `${shop.url}?date=${MONDAY}&membershipId=${shop.leo}`)
 
     expect(body.slots.map((slot) => localTime(slot.startsAt))).toEqual([
       '09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30',
@@ -155,7 +157,7 @@ describe('horários livres (R5–R8)', () => {
     const shop = await navalha(app)
     await addBia(app, shop)
 
-    const body = await slotsOf(app, shop.leoToken, `${shop.url}?date=${MONDAY}`)
+    const body = await slotsOf(app, shop.clientToken, `${shop.url}?date=${MONDAY}`)
 
     const byTime = new Map(body.slots.map((slot) => [localTime(slot.startsAt), slot.barber]))
     expect(byTime.size).toBe(11)
@@ -178,18 +180,18 @@ describe('horários livres (R5–R8)', () => {
     await call(app, biaToken, 'POST', `/invitations/${invitation.id}/accept`)
     const biaWithoutService = await membershipIdOf(shop.shopId, 'bia@exemplo.com')
 
-    expect((await slotsOf(app, shop.leoToken, `${shop.url}?date=${MONDAY}&membershipId=${biaWithoutService}`)).slots).toEqual([])
+    expect((await slotsOf(app, shop.clientToken, `${shop.url}?date=${MONDAY}&membershipId=${biaWithoutService}`)).slots).toEqual([])
 
     await call(app, shop.leoToken, 'PATCH', `/barbershops/${shop.shopId}/memberships/${shop.leo}`, {
       acceptsAppointments: false,
     })
-    expect((await slotsOf(app, shop.leoToken, `${shop.url}?date=${MONDAY}`)).slots).toEqual([])
+    expect((await slotsOf(app, shop.clientToken, `${shop.url}?date=${MONDAY}`)).slots).toEqual([])
 
     await call(app, shop.leoToken, 'PATCH', `/barbershops/${shop.shopId}/memberships/${shop.leo}`, {
       acceptsAppointments: true,
     })
     await call(app, shop.leoToken, 'PATCH', `/barbershops/${shop.shopId}/services/${shop.serviceId}`, { isActive: false })
-    expect(await slotsOf(app, shop.leoToken, `${shop.url}?date=${MONDAY}`)).toMatchObject({
+    expect(await slotsOf(app, shop.clientToken, `${shop.url}?date=${MONDAY}`)).toMatchObject({
       slots: [],
       fromPriceCents: null,
     })

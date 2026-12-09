@@ -1,0 +1,17 @@
+<section id="contratos" class="numbered">
+<p class="eyebrow">Contratos compartilhados</p>
+<h2 class="title">Um schema Zod, validado nos dois lados</h2>
+<div class="code fade" style="--i:0">
+<p class="ln"><span class="c">// packages/contracts/src/barbershops.ts: importado pela web e pela API</span></p>
+<p class="ln"><span class="k">export const</span> cepSchema = z.string().trim()</p>
+<p class="ln">&#160;&#160;.refine((v) =&gt; /^\d{5}-?\d{3}$/.test(v), <span class="s">'Informe o CEP com 8 dígitos.'</span>)</p>
+<p class="ln">&#160;&#160;.transform((v) =&gt; v.replace(<span class="s">'-'</span>, <span class="s">''</span>))</p>
+</div>
+<div class="spacer"></div>
+<div class="grid3">
+<div class="card rise" style="--i:1"><p class="tag">Na web</p><h3 class="card-title" style="font-size:30px">Erro no campo, sem ida ao servidor</h3><p class="card-text">O formulário valida com o mesmo schema e mostra a mensagem certa no campo.</p></div>
+<div class="card rise" style="--i:2"><p class="tag">Na API</p><h3 class="card-title" style="font-size:30px">Toda entrada validada na borda</h3><p class="card-text">HTTP, webhook e variáveis de ambiente passam pelo Zod; falha vira 400 com erro por campo.</p></div>
+<div class="card rise" style="--i:3"><p class="tag">No typecheck</p><h3 class="card-title" style="font-size:30px">Os lados não divergem</h3><p class="card-text">O tipo vem do schema. Mudou o contrato, a web e a API quebram no CI juntas.</p></div>
+</div>
+<aside>Contratos (40 s). Os schemas de request e response vivem em packages/contracts (monorepo pnpm, ADR-0002) e são importados pela web e pela API. A mesma regra de CEP valida o formulário (erro no campo sem chamar a API) e a rota (400 com erro por campo). Os tipos TypeScript saem do schema, então uma mudança de contrato quebra o typecheck dos dois lados no mesmo PR.</aside>
+</section>
