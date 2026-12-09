@@ -48,7 +48,15 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 
 ### Antes de começar
 - [ ] `main` com a release final e o Railway de produção no commit dela: confira em *Deployments* no GitHub, não pelo cache do navegador.
-- [ ] Seed com histórico aplicada em produção **no dia da apresentação** (`pnpm db:seed`; os atendimentos de hoje nascem na data em que ela roda): atendimentos concluídos e pagos desde 23/11, comissões, gorjetas, avaliações, cancelamentos, faltas, uma cobrança em aberto de `cliente05` na Navalha, atendimentos de hoje para o `carlos.melo` concluir na Capital e um Corte de `cliente06` com o João amanhã às 11:00, feito há 3 dias, para o cancelamento tardio de 75% (#74). Contas no README.
+- [ ] **09/12, manhã: seed na develop** ([setup-ambiente](setup-ambiente.md#seed-da-demo-num-ambiente-do-railway), pelo Railway SSH). Ela cria:
+  - atendimentos concluídos e pagos desde 23/11, com comissões, gorjetas e avaliações, além de cancelamentos e faltas;
+  - uma cobrança em aberto de `cliente05` na Navalha;
+  - cortes de hoje (15h–18h) para o `carlos.melo` concluir na Capital;
+  - um Corte de `cliente06` com o João amanhã às 11:00, feito há 3 dias.
+- [ ] **09/12: jornada ensaiada na develop**, do começo ao fim. O passo do `cliente06` só depois das **11:00**: antes disso o cancelamento ainda está a 24h ou mais e recupera 100%; entre 11:00 e 23:00, recupera 75%. A seed roda **uma vez por banco**, então os passos que consomem dados (cancelar o Corte do `cliente06`, concluir os cortes de hoje) só podem ser ensaiados uma vez na develop.
+- [ ] **09/12: vídeo do Arthur gravado na develop.** Os slides e os trechos do app usam a develop; a jornada de plano B (apêndice do vídeo) é gravada depois das 11:00.
+- [ ] **09/12, tarde: release v0.4.0** (`develop` → `main`, tag e GitHub Release) e o deploy de produção conferido em *Deployments*.
+- [ ] **09/12, tarde, até umas 18h: seed na produção**, pelo mesmo caminho. **Não ensaiar em produção**: a jornada consome os dados (o `cliente06` só cancela uma vez, os cortes de hoje só são concluídos uma vez). Na produção, confira só sem mudar nada: login, Agenda e Painel.
 - [ ] 15 minutos antes, abra a página inicial para acordar a API do plano gratuito ([ADR-0015](adr/0015-hospedagem-gratuita.md)) e espere "Máquina ligada: servidor e banco no ar."
 - [ ] Três janelas (perfis ou anônimas) já logadas: gerente `joao.souza`, barbeiro `carlos.melo` e cliente `cliente01`.
 - [ ] Uma regra de comissão que vale na quarta, para a tela mostrar "Vale hoje".
