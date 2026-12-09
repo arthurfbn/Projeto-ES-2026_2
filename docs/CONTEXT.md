@@ -113,7 +113,7 @@ Início possível de um agendamento: múltiplo de 15 minutos, dentro da disponib
 Opção de agendar sem escolher o barbeiro: o cliente vê os horários livres de todos os barbeiros da barbearia que realizam o serviço. Ao escolher um horário, o sistema atribui o barbeiro livre com **menos agendamentos naquele dia, naquela barbearia**; empate → o de menor preço; depois, ordem alfabética. O cliente vê quem foi atribuído e o preço antes de confirmar (ADR-0023).
 
 **Agendamento** (Appointment)
-Reserva de um serviço com um barbeiro, numa barbearia, num intervalo de tempo. Congela preço e duração no momento da reserva (**preço congelado**, `priceSnapshot`). Registra a **forma de pagamento escolhida**: online ou no local.
+Reserva de um serviço com um barbeiro, numa barbearia, num intervalo de tempo. Congela preço e duração no momento da reserva (**preço congelado**, `priceSnapshot`). Registra a **forma de pagamento escolhida**: online ou no local. O cliente nunca é o próprio barbeiro: quem tem vínculo pode agendar com outros barbeiros, mas não consigo mesmo (spec 003, R7a).
 _Evitar_: reserva, booking, marcação, horário
 
 **Antecedência** (Lead time)

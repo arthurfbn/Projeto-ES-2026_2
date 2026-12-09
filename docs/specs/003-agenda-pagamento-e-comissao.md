@@ -17,6 +17,7 @@ Busca, Barbearia agendável, Página da barbearia, Recentes, Agenda, Horário li
 - R5. Horário livre de um barbeiro para um serviço: início em múltiplo de 15 min, dentro de uma janela de disponibilidade vigente naquele dia (hora de São Paulo), cabendo a duração inteira do serviço do barbeiro, sem sobrepor agendamento ativo (pendente, confirmado ou em atendimento) do barbeiro em **qualquer** barbearia.
 - R6. Só entre 30 minutos a partir de agora e 30 dias à frente.
 - R7. Só barbeiro com vínculo ativo, aceitando agendamentos, que realiza o serviço, e só serviço ativo.
+- R7a. _(Acrescentada em 08/12, #110.)_ O barbeiro não agenda consigo mesmo. A tela não oferece o próprio barbeiro, nem em "Com quem" nem nos horários de "qualquer barbeiro" (R8). Se o pedido chegar à API mesmo assim, ela recusa com `CANNOT_BOOK_SELF`.
 - R8. **Qualquer barbeiro**: a lista é a união dos horários livres dos barbeiros que realizam o serviço; quando os preços diferem, aparece "a partir de R$ X". Ao escolher, o sistema atribui o barbeiro livre com menos agendamentos (pendente, confirmado, em atendimento ou concluído) naquele dia, naquela barbearia; empate → menor preço; depois, ordem alfabética. Nome e preço aparecem antes de confirmar (ADR-0023).
 
 **Agendamento**
@@ -65,6 +66,7 @@ Busca, Barbearia agendável, Página da barbearia, Recentes, Agenda, Horário li
 - CA15 (R19) Given geral escalonada 40% até R$ 3.000 e 50% acima, faturamento do mês R$ 2.900, When conclui e paga R$ 200, Then comissão = 0,40 × 100 + 0,50 × 100 = R$ 90.
 - CA16 (R20) Given vínculo sem regra, When conclui e paga, Then lançamento de R$ 0 marcado "sem regra".
 - CA17 (R21) Given lançamentos no mês, When o barbeiro abre a página do vínculo, Then vê cada lançamento e os totais de comissão e gorjeta.
+- CA18 (R7a) _(08/12)_ Given Carlos com vínculo na Capital, When abre o agendamento de um serviço da Capital, Then o nome dele não aparece em "Com quem" e os horários de "qualquer barbeiro" são só dos outros barbeiros; When pede à API para agendar com o próprio vínculo, Then recebe `CANNOT_BOOK_SELF` e nada é gravado.
 
 ## Fora de escopo
 Cancelamento pelo cliente, barbeiro ou gerente, reembolso, cobrança em aberto, bloqueio e contestação (semana 3); remarcação; fechamento de agenda e diária; favoritos; ofertas; Painel com indicadores; avisos; Pix no Stripe; visitante sem conta buscando ou agendando; e-mail.
