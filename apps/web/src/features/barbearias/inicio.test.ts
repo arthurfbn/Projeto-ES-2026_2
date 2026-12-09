@@ -162,4 +162,14 @@ describe('navbar (ADR-0022)', () => {
 
     expect(wrapper.find('nav[aria-label="Principal"]').exists()).toBe(false)
   })
+
+  it('visitante vê o que o Shavey faz para cliente, barbeiro e barbearia', async () => {
+    server.use(http.get('*/api/me', () => HttpResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 })))
+    const { wrapper } = await renderRoute('/')
+    await waitUntil(() => wrapper.text().includes('Criar conta'))
+
+    expect(wrapper.get('h1').text()).toBe('Passa a máquina na fila.')
+    const roles = wrapper.findAll('article span').map((chip) => chip.text())
+    expect(roles).toEqual(['Cliente', 'Barbeiro', 'Barbearia'])
+  })
 })

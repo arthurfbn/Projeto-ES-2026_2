@@ -44,6 +44,25 @@ const memberships = computed<CarouselCard[]>(() =>
     to: { name: 'membership', params: { membershipId: membership.id } },
   })),
 )
+
+/** Página de quem ainda não entrou: o que o Shavey faz para cada perfil (README, "O que o MVP entrega"). */
+const pitch = [
+  {
+    role: 'Cliente',
+    title: 'Agenda em poucos toques',
+    text: 'Acha a barbearia, escolhe o barbeiro e um horário livre e paga online ou no local. A política de cancelamento aparece antes de você confirmar.',
+  },
+  {
+    role: 'Barbeiro',
+    title: 'Uma agenda só, renda protegida',
+    text: 'Todas as barbearias em que você trabalha numa agenda, sem conflito de horário. A comissão fica registrada, e mudança que te desfavorece só vale com o seu aceite. Cancelamento em cima da hora e falta têm regra: o cliente arca com a parte que não recupera.',
+  },
+  {
+    role: 'Barbearia',
+    title: 'Gestão sem caderno',
+    text: 'Serviços, equipe, comissões e diárias num lugar só. Painel com faturamento, resultado e margem por barbeiro.',
+  },
+] as const
 </script>
 
 <template>
@@ -98,9 +117,14 @@ const memberships = computed<CarouselCard[]>(() =>
     </template>
 
     <template v-else>
-      <p class="font-display text-[2.25rem] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[2.625rem]">
-        Passa a máquina na fila.
-      </p>
+      <header class="flex flex-col gap-3">
+        <h1 class="font-display text-[2.25rem] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[2.625rem]">
+          Passa a máquina na fila.
+        </h1>
+        <p class="text-lg text-muted-foreground">
+          Agendamento e gestão de barbearias, com transparência para quem corta cabelo.
+        </p>
+      </header>
       <section class="flex flex-col gap-3 rounded-xl border bg-card p-5 sm:flex-row">
         <RouterLink
           :to="{ name: 'signup' }"
@@ -114,6 +138,32 @@ const memberships = computed<CarouselCard[]>(() =>
         >
           Entrar
         </RouterLink>
+      </section>
+      <section
+        class="flex flex-col gap-3"
+        aria-labelledby="pitch-title"
+      >
+        <h2
+          id="pitch-title"
+          class="sr-only"
+        >
+          O que o Shavey faz
+        </h2>
+        <article
+          v-for="item in pitch"
+          :key="item.role"
+          class="flex flex-col gap-2 rounded-xl border bg-card p-5"
+        >
+          <span class="self-start rounded-full bg-accent px-3 py-0.5 text-sm font-semibold text-accent-foreground">
+            {{ item.role }}
+          </span>
+          <h3 class="font-display text-xl font-extrabold">
+            {{ item.title }}
+          </h3>
+          <p class="text-muted-foreground">
+            {{ item.text }}
+          </p>
+        </article>
       </section>
       <HealthStatus />
     </template>
