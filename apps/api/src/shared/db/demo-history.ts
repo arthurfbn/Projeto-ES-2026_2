@@ -26,6 +26,8 @@ const TODAY_CLIENTS = ['cliente02', 'cliente03', 'cliente04']
 /** Horários de hoje para concluir ao vivo (minutos do dia em São Paulo), se couberem na disponibilidade. */
 const TODAY_STARTS = [15 * 60, 16 * 60, 17 * 60, 18 * 60]
 const TODAY_BARBERS = ['carlos.melo', 'joao.souza']
+export const LATE_CANCEL_CLIENT = 'cliente06'
+const LATE_CANCEL_START = 11 * 60
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -333,7 +335,50 @@ export async function seedDemoHistory(db: Db, now: Date): Promise<boolean> {
   ])
 
   await seedToday(db, memberships, now, TODAY_CLIENTS.map(clientId))
+  await seedLateCancellation(db, memberships, now, clientId(LATE_CANCEL_CLIENT))
   return true
+}
+
+/**
+ * Cancelamento tardio ao vivo (passo "d" do roteiro): um agendamento novo nunca cai nas faixas de
+ * 75/50/25% (R2 exige ter sido feito com 24h ou mais), então a seed deixa um de `cliente06`, feito
+ * há 3 dias, com o João na Navalha às 11:00 do próximo dia em que ele atende. Cancelado na véspera
+ * entre 11:00 e 23:00, o cliente recupera 75% e fica uma cobrança em aberto de 25%.
+ */
+async function seedLateCancellation(db: Db, memberships: Membership[], now: Date, clientUserId: string | undefined) {
+  const joao = await db.user.findUnique({ where: { email: `joao.souza@${DEMO_EMAIL_DOMAIN}` }, select: { id: true } })
+  const membership = memberships.find((m) => m.userId === joao?.id && m.barbershopName === OPEN_CHARGE_SHOP)
+  const service = membership?.services.find((s) => s.name === 'Corte')
+  if (!membership || !service || !clientUserId) return
+
+  let day = nextDay(saoPauloDay(now))
+  for (let tries = 0; tries < 7; tries += 1, day = nextDay(day)) {
+    const fits = membership.windows.some(
+      (w) => w.weekday === weekdayOf(day) && LATE_CANCEL_START >= w.startMinute && LATE_CANCEL_START + service.durationMinutes <= w.endMinute,
+    )
+    if (fits) break
+  }
+  const startsAt = atMinute(day, LATE_CANCEL_START)
+  try {
+    await db.appointment.create({
+      data: {
+        barbershopId: membership.barbershopId,
+        clientUserId,
+        barberUserId: membership.userId,
+        membershipId: membership.id,
+        serviceId: service.id,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + service.durationMinutes * MINUTE),
+        priceCents: service.priceCents,
+        durationMinutes: service.durationMinutes,
+        paymentMethod: 'on_site',
+        status: 'confirmed',
+        createdAt: new Date(now.getTime() - 3 * DAY),
+      },
+    })
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('appointments_no_overlap')) throw error
+  }
 }
 
 /**

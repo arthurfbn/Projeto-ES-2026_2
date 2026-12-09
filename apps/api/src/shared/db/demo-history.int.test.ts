@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createDb } from './prisma'
-import { HISTORY_MARKER_ID, OPEN_CHARGE_CLIENT, OPEN_CHARGE_SHOP, seedDemoHistory } from './demo-history'
+import { HISTORY_MARKER_ID, LATE_CANCEL_CLIENT, OPEN_CHARGE_CLIENT, OPEN_CHARGE_SHOP, seedDemoHistory } from './demo-history'
 import { DEMO_EMAIL_DOMAIN, DEMO_START, seedDemo } from './demo-seed'
 
 const databaseUrl = process.env.DATABASE_URL
@@ -76,6 +76,23 @@ describe('histórico da demo (spec 004, R24)', () => {
     })
     // Na quarta, o Carlos está na Capital à tarde (14:00–19:00): 15h, 16h, 17h e 18h.
     expect(today.map((appointment) => appointment.barbershopId)).toEqual(Array(4).fill(capital.id))
+  })
+
+  it('deixa para cliente06 um agendamento feito há 3 dias, amanhã às 11:00, para o cancelamento tardio de 75%', async () => {
+    await seedDemoHistory(db, now)
+
+    const client = await user(LATE_CANCEL_CLIENT)
+    const [late] = await db.appointment.findMany({
+      where: { clientUserId: client.id, status: 'confirmed', startsAt: { gte: todayStart } },
+      select: { startsAt: true, createdAt: true },
+    })
+    expect(late?.startsAt).toEqual(new Date('2026-12-10T11:00:00-03:00'))
+    // R2: feito com 24h ou mais; cancelado às 21:00 da véspera (14h antes), cai na faixa de 75%.
+    expect((late?.startsAt.getTime() ?? 0) - (late?.createdAt.getTime() ?? 0)).toBeGreaterThanOrEqual(24 * 60 * 60_000)
+    const presentation = new Date('2026-12-09T21:00:00-03:00')
+    const noticeHours = ((late?.startsAt.getTime() ?? 0) - presentation.getTime()) / (60 * 60_000)
+    expect(noticeHours).toBeGreaterThan(12)
+    expect(noticeHours).toBeLessThan(24)
   })
 
   it('rodar de novo não duplica nada', async () => {

@@ -48,7 +48,7 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 
 ### Antes de começar
 - [ ] `main` com a release final e o Railway de produção no commit dela: confira em *Deployments* no GitHub, não pelo cache do navegador.
-- [ ] Seed com histórico aplicada em produção **no dia da apresentação** (`pnpm db:seed`; os atendimentos de hoje nascem na data em que ela roda): atendimentos concluídos e pagos desde 23/11, comissões, gorjetas, avaliações, cancelamentos, faltas, uma cobrança em aberto de `cliente05` na Navalha e atendimentos de hoje para o `carlos.melo` concluir na Capital (#74). Contas no README.
+- [ ] Seed com histórico aplicada em produção **no dia da apresentação** (`pnpm db:seed`; os atendimentos de hoje nascem na data em que ela roda): atendimentos concluídos e pagos desde 23/11, comissões, gorjetas, avaliações, cancelamentos, faltas, uma cobrança em aberto de `cliente05` na Navalha, atendimentos de hoje para o `carlos.melo` concluir na Capital e um Corte de `cliente06` com o João amanhã às 11:00, feito há 3 dias, para o cancelamento tardio de 75% (#74). Contas no README.
 - [ ] 15 minutos antes, abra a página inicial para acordar a API do plano gratuito ([ADR-0015](adr/0015-hospedagem-gratuita.md)) e espere "Máquina ligada: servidor e banco no ar."
 - [ ] Três janelas (perfis ou anônimas) já logadas: gerente `joao.souza`, barbeiro `carlos.melo` e cliente `cliente01`.
 - [ ] Uma regra de comissão que vale na quarta, para a tela mostrar "Vale hoje".
@@ -66,7 +66,7 @@ Cerca de 16 minutos mais perguntas; ajuste os tempos ao horário da banca. Cada 
 | a. Montagem | `joao.souza` (gerente) | Barbearia Navalha: equipe com exclusividade e preço por barbeiro, catálogo de comissões com "Vale hoje", convite de diária com data, período e regra | v0.2.0; diária: #69 |
 | b. Agendar e pagar | `cliente01` | Busca → Navalha → Corte com Carlos Melo. Os horários vão só até 13:00, porque à tarde ele atende na Capital. Pagar online → Checkout com o cartão de teste → volta confirmado | v0.2.0 |
 | c. Atender | `carlos.melo` (barbeiro) | Agenda única com as duas barbearias → inicia e conclui um atendimento de hoje → a comissão aparece | v0.2.0 + seed com histórico |
-| d. Proteção da renda | `cliente01`, depois `joao.souza` | Cancelar em cima da hora um agendamento pago: reembolso parcial pela faixa e aviso ao gerente. Cliente com falta sem pagamento (`cliente05`, falta na Navalha): cobrança em aberto, e ele não agenda nem na Capital, outra barbearia | #62, #64, #67 |
+| d. Proteção da renda | `cliente01`, depois `joao.souza` | Cancelamento tardio: `cliente06` cancela o Corte de amanhã às 11:00 (feito há 3 dias) e vê que recupera 75%, com 25% em cobrança em aberto e aviso ao gerente. Um agendamento novo nunca cai nas faixas parciais (R2). Cliente com falta sem pagamento (`cliente05`, falta na Navalha): cobrança em aberto, e ele não agenda nem na Capital, outra barbearia | #62, #64, #67 |
 | e. Painéis | `carlos.melo`, depois `joao.souza` | Painel do barbeiro (faturamento gerado, comissão, gorjetas, ticket médio, avaliações, filtro por barbearia) e painel do gerente por barbearia | #63, #71, #72 |
 
 **3. Como foi feito (4 min).** Ideia → grill → [CONTEXT.md](CONTEXT.md) e ADRs 0001–0026 → spec → issues em fatias verticais → TDD no núcleo de regras → PR revisado pelo colega → CI → `develop` (homologação) → release semanal com tag na `main`. IA com regras no `CLAUDE.md` e uma skill por etapa (`.claude/skills/`); o lint barra SDK de fornecedor fora dos adapters (ADR-0017).
