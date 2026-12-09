@@ -1,6 +1,7 @@
 import { fail, ok, type Result } from '../../../shared/result'
 import { saoPauloDate } from '../core/activation'
 import { monthBounds, monthOf, planCommissionEntry } from '../core/commission-entry'
+import { countsForCommission } from '../core/proposal'
 import { toRuleViews, type RuleView } from './commissions'
 import type { CommissionPorts, CommissionRepository, CompletedAppointment, EntryRecord } from './ports'
 
@@ -12,7 +13,10 @@ export async function recordCommissionEntry(
   commissions: CommissionRepository,
   appointment: CompletedAppointment,
 ): Promise<void> {
-  const activations = await commissions.listActivations(appointment.membershipId)
+  // R18b: proposta pendente, recusada ou que caiu não entra na comissão.
+  const activations = (await commissions.listActivations(appointment.membershipId)).filter((activation) =>
+    countsForCommission(activation.acceptance),
+  )
   await commissions.recordEntry({
     ...appointment,
     plan: (monthToDate) =>

@@ -24,6 +24,7 @@ const activationSelect = {
   startsOn: true,
   endsOn: true,
   createdAt: true,
+  acceptance: true,
   rule: { select: ruleSelect },
 } satisfies Prisma.CommissionActivationSelect
 
@@ -80,6 +81,7 @@ const toActivation = (row: ActivationRow): ActivationRecord => ({
   endsOn: row.endsOn ? toDate(row.endsOn) : null,
   weekdays: row.rule.weekdays,
   createdAt: row.createdAt,
+  acceptance: row.acceptance,
   rule: toRule(row.rule),
 })
 
@@ -142,6 +144,29 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
       return rows.map(toActivation)
     },
 
+    async findActivationById(activationId) {
+      const row = await db.commissionActivation.findUnique({ where: { id: activationId }, select: activationSelect })
+      return row ? toActivation(row) : null
+    },
+
+    async respond({ activationId, accept, respondedAt }) {
+      const { count } = await db.commissionActivation.updateMany({
+        where: { id: activationId, acceptance: 'pending' },
+        data: { acceptance: accept ? 'accepted' : 'declined', respondedAt },
+      })
+      return count > 0
+    },
+
+    async listOpenProposals({ membershipIds, fromDay }) {
+      if (membershipIds.length === 0) return []
+      const rows = await db.commissionActivation.findMany({
+        where: { membershipId: { in: [...membershipIds] }, acceptance: 'pending', startsOn: { gte: fromDate(fromDay) } },
+        select: activationSelect,
+        orderBy: { startsOn: 'asc' },
+      })
+      return rows.map(toActivation)
+    },
+
     async findActivation({ barbershopId, activationId }) {
       const row = await db.commissionActivation.findFirst({
         where: { id: activationId, barbershopId },
@@ -150,13 +175,15 @@ export function createPrismaCommissionRepository(db: Db): CommissionRepository {
       return row ? toActivation(row) : null
     },
 
-    async activate({ barbershopId, ruleId, startsOn, endsOn, membershipIds }) {
+    async activate({ barbershopId, ruleId, startsOn, endsOn, membershipIds, pendingMembershipIds = [] }) {
+      const pending = new Set(pendingMembershipIds)
       const data = membershipIds.map((membershipId) => ({
         barbershopId,
         ruleId,
         membershipId,
         startsOn: fromDate(startsOn),
         endsOn: endsOn ? fromDate(endsOn) : null,
+        acceptance: pending.has(membershipId) ? ('pending' as const) : ('automatic' as const),
       }))
       // Uma transação: ou todos os barbeiros escolhidos recebem a ativação, ou nenhum.
       const rows = await db.$transaction(

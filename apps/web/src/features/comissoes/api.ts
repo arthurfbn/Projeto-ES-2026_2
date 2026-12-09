@@ -11,6 +11,11 @@ import {
   type CommissionRule,
   type CreateCommissionRuleRequest,
 } from '@shavey/contracts'
+import {
+  commissionActivationResponseSchema as proposalAnswerSchema,
+  commissionProposalListResponseSchema,
+  type CommissionProposal,
+} from '@shavey/contracts'
 import { apiGet, apiPost } from '@/lib/http'
 
 const rulesPath = (barbershopId: string) => `/barbershops/${encodeURIComponent(barbershopId)}/commission-rules`
@@ -74,4 +79,15 @@ export async function fetchCommissionEntries(
   const base = input.barbershopId ? `/barbershops/${encodeURIComponent(input.barbershopId)}${membership}` : membership
   const path = `${base}/commission-entries?month=${encodeURIComponent(input.month)}`
   return apiGet(path, commissionEntryListResponseSchema, { signal })
+}
+
+/** R18c: propostas de comissão pendentes de quem entrou, em todas as barbearias em que atende. */
+export async function fetchCommissionProposals(signal?: AbortSignal): Promise<CommissionProposal[]> {
+  return (await apiGet('/me/commission-proposals', commissionProposalListResponseSchema, { signal })).proposals
+}
+
+/** R18b: o barbeiro aceita (passa a valer) ou recusa (segue na comissão atual). */
+export async function answerCommissionProposal(activationId: string, accept: boolean) {
+  const path = `/me/commission-proposals/${encodeURIComponent(activationId)}/${accept ? 'accept' : 'decline'}`
+  return (await apiPost(path, {}, proposalAnswerSchema)).activation
 }

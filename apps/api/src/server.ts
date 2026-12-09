@@ -117,6 +117,7 @@ const app = await buildApp({
       tips: createPaymentTips(db),
       ratings: createReviewRatings(db),
       attendance: createAttendanceCounts(db),
+      notices,
     }),
     createNoticesModule({ db, requireUser: identity.requireUser }),
   ],
